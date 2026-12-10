@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 — 2026-12-10（真宿主 e2e：mock LLM）
+
+- `scripts/mock-llm-server.mjs`：本地 OpenAI-compatible mock（第一次返回 `locira_find` 工具调用，第二次返回最终文本；支持流式/非流式）。
+- `scripts/e2e-mock-host.mjs`：`--patch` 把 `llm-pi-ai` + `agent-default-model` 指向 mock，在隔离 profile 真跑多步会话；解码 `session.v4.jsonl.zstd`（多帧 zstd）并断言。
+- 实测 PASS：`c1Messages=1 / systemMessages=1 / toolCalls=1 / toolResults=1 / injectedContexts=1 / assistantMessages=2`。
+- 意义：**无需 API key** 验证了宿主契约（C1 单条、工具可用、注入只追加）；真实 provider 缓存命中仍需 key。
+- 文档：M0-STATUS / BOUNDARIES A1 / DESIGN §11 同步更新；新增 `npm run e2e:mock`。
+
 ## 0.25.0 — 2026-12-10（规则可写：rules add / rm）
 
 - `locira rules add --id <id> --kind <kind> --from <glob> --to <glob> [--conf] [--severity] [--reason]`：校验后写入 **draft**（强制，不能自批）。

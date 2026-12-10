@@ -11,6 +11,21 @@
 | 插件可激活 | headless 启动不再报 `locira ... TypeError: Invalid effect`（根因：cordis 的 `apply` 不得返回非 disposer 值） |
 | 单元级缓存断言 | `node --test` 13/13：C1 无数字；10 次 pre-step 后 `promptChangeCount == 0`；禁用后零注册 |
 
+## 真宿主 e2e（mock LLM，无需 API key）
+
+`npm run e2e:mock`：启动本地 OpenAI-compatible mock，`--patch` 把 `llm-pi-ai` + `agent-default-model` 指向它，在
+隔离 profile 里真实跑一次多步会话（含工具调用）。断言来自 **session.v4.jsonl.zstd**（多帧 zstd，脚本内解码）：
+
+```json
+{"c1Messages": 1, "systemMessages": 1, "toolCalls": 1, "toolResults": 1,
+ "injectedContexts": 1, "assistantMessages": 2, "pass": true}
+```
+
+验证了什么：C1 在 system 消息里**只出现一次**（系统提示未被改写）、`locira_find` 被真实调用并返回我们的清单、
+C3 引导通过 `agent/inbox/spliced` **追加**（不是改写历史）、会话正常结束。
+
+**仍不能验证**：真实 provider 的 KV 缓存命中率（需要 `DEEPSEEK_API_KEY`，用 `npm run e2e`）。
+
 ## 缓存契约的替代证据（无凭据也能验）
 
 `locira sim`：fake-ctx 仿真多 turn 会话，验证

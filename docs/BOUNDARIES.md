@@ -1,4 +1,4 @@
-# 已知边界（v0.24.0）
+# 已知边界（v0.26.0）
 
 > 这份文档存在的目的：不让"测试全绿"被误读成"什么都能做"。
 > 每条都写清「边界是什么、为什么、怎么解除」。
@@ -7,7 +7,7 @@
 
 | # | 边界 | 现状 | 解除方式 |
 |---|---|---|---|
-| A1 | **真宿主缓存 e2e 未执行** | `scripts/e2e-real-host.mjs` 就绪（缺 key 时退出码 2）；`locira sim` 只证明逻辑契约（C1 恒定/只追加/前缀链/预算/C4），**不证明宿主真实行为** | 设 `DEEPSEEK_API_KEY` 后 `npm run e2e` |
+| A1 | **真实 provider 的缓存命中未验证** | ✅ 宿主契约已验：`npm run e2e:mock`（本地 mock LLM）在真宿主跑通多步会话——C1 只出现一次、system 消息仅 1 条、工具调用成功、注入只追加。**仍缺**：真实 provider 的 KV 缓存命中率（需要 `DEEPSEEK_API_KEY`） | 设 `DEEPSEEK_API_KEY` 后 `npm run e2e` |
 | A2 | **forge PR 投递未接线** | `locira pr-comment` 生成器已测；`ctx.forge` 是 provider-neutral 注册表（experimental），需要 PR 上下文 + GitHub provider 凭据 | 接入 GitHub provider 后在 PR 事件里调用生成器 |
 | A3 | **真实任务中断续跑试点未做** | 交接 pilot 因三臂互相越界读取而无效（见实验记录）；一页 progress 的"省多少 token"没有真实数据 | 在真实任务中断点写 `progress.md`，换会话继续并记录 |
 

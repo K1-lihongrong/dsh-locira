@@ -1,6 +1,6 @@
 {
   "name": "dsh-locira",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "private": true,
   "type": "module",
   "description": "渐进式仓库记忆 for DeepSeek Harness：低成本定位、可读资产、可选约束执行",
@@ -36,7 +36,8 @@
     "check": "node --check src/index.js && node --check src/cli.js && node --check src/runtime/create.js && node --check src/engine/build.js && node --check src/engine/invariants.js && node --check src/engine/impact.js && node --check src/engine/guard.js",
     "sim": "node bin/locira.js sim --index test/fixtures/tiny",
     "e2e": "node scripts/e2e-real-host.mjs",
-    "doctor": "node bin/locira.js doctor"
+    "doctor": "node bin/locira.js doctor",
+    "e2e:mock": "node scripts/e2e-mock-host.mjs"
   },
   "license": "MIT",
   "peerDependencies": {
