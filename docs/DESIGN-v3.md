@@ -403,6 +403,8 @@ export function apply(ctx: Context, config: Config) {
 
 ## 11. 验收总表
 
+### 11.1 效果指标（来自实验）
+
 | 项 | 判据 | 状态 |
 |---|---|---|
 | 定位成本 | ≤ grep 的 30%（实测 6%） | ✅ |
@@ -411,12 +413,31 @@ export function apply(ctx: Context, config: Config) {
 | 语言矩阵 | 前 10 语言 hit@3 ≥80%（实测 100%） | ✅ |
 | 未知语言 | 不崩、文件级可检索（实测 9/10） | ✅ |
 | 索引体积 | 只提交 files+modules+meta，≤20% of source tokens（实测 15.1%） | ✅ |
-| 建索引 | <60s / 1k 文件（实测 22.7s / 18.9k） | ✅ |
-| 确定性 | 同输入同输出、两遍逐题 0 差异 | ✅ |
-| **缓存** | `promptChangeCount=0`、连续 ≥10 步 C1 哈希恒定、renderDigest 零 diff | 🟡 待插件验证 |
-| 注入引用率 | ≥30% | 🟡 待插件验证 |
+| 建索引 | <60s / 1k 文件（实测 28.3s / 18.9k） | ✅ |
+| 确定性 | 同输入同输出、全量/增量逐字节一致 | ✅ |
+| 缓存 | C1 恒定、只追加、前缀链一致、预算内 | ✅ 仿真（`locira sim`）；🟡 真宿主待 API key |
+| 注入引用率 | ≥30% | 🟡 待真实使用统计 |
 | 交接文档收益 | 新会话可继续、重复劳动减少 | ❓ pilot 被污染 |
 | 跨仓库命中 | 与 repo1 同量级 | ❓ repo2 4/20（成本一致，命中弱） |
+
+### 11.2 实现完成度（代码级）
+
+| 能力 | 代码 | 状态 |
+|---|---|---|
+| 索引构建 / 增量刷新 | `src/engine/build.js` | ✅ 实现 + 测试 + 真实仓库 |
+| 语言通用性 | `src/engine/languages/*.json` + `parse.js` | ✅ 100% hit@3 |
+| 约束检查 | `src/engine/invariants.js` + `check --gate` | ✅ |
+| 影响分析 | `src/engine/impact.js` | ✅ BFS + bestfirst |
+| 账本 / 世代折叠 | `src/engine/ledger.js` + `compact` | ✅ 6 项验收 |
+| 一页交接 | `src/engine/progress.js` | ✅ |
+| 规则审批 / 脚手架 / 可读说明 | `rules.js` / `readme.js` | ✅ 人审不可绕过 |
+| doctor / eject | `doctor.js` / `eject.js` | ✅ |
+| CLI 全家桶 | `src/cli.js` | ✅ 16 个子命令 |
+| 插件 C1 / C2 / C3 | `src/runtime/create.js` | ✅ 单测 + 仿真；🟡 真宿主待 API key |
+| C4 变更失效提醒 | — | ⬜ 未实现（C3 通道已具备位置） |
+| C5 硬拦 | — | ⬜ 契约已知，需 edit 内容可达性 |
+| forge PR 评论 | — | ⬜ |
+| 真实任务试点 | — | ⬜ |
 
 ## 12. 路线图
 
