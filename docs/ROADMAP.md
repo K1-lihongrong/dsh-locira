@@ -16,4 +16,4 @@
 - ✅ M1 约束层：`src/engine/invariants.js`（状态机 + 审批权 + 依赖规则求值）、`src/engine/render.js`（V0/V1/context.md + digest）、`locira check [--gate]`、`/locira 检查`。
 - ✅ M1（收口）：增量刷新（`.locira/local/manifest.json`，size+mtime 复用）；无变化时 18,866 文件全复用、**产物与全量构建逐字节一致**，耗时 26.6s → **7.0s**。M1 全部完成。
 - ✅ M2（收口）：`impact` 完成（反向 BFS + bestfirst、18k 文件仓库 15,232 条依赖边）；账本 `src/engine/ledger.js`（upsert/rekey/fold、rev、sig）+ `locira show --history` + `locira compact` 世代折叠（6 项验收：filesDigest/contextDigest 不变、有效记录数不变、maxRev 保留、fold 标记跨代保留、二次折叠 no-op）。
-- ⬜ M3（下一步）：一页 progress 交接（投影+半事实源）、forge PR 评论、CI 零 diff 门禁
+- 🟡 M3：一页 `progress.md` 完成（投影层、decisions.md 嵌入、实测 **328 token**）；`locira ci` 门禁完成（无变化刷新零 diff + 约束校验，失败退出码 1）。剩余：`ctx.forge` PR 评论（依赖缓存 e2e 凭据）、真实任务中断续跑试点

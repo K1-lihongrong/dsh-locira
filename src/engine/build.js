@@ -14,6 +14,7 @@ import * as engine from './parse.js';
 import { loadInvariantsFile } from './invariants.js';
 import { renderContext } from './render.js';
 import { loadLedger, updateLedger, saveLedger } from './ledger.js';
+import { buildProgress } from './progress.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LANGS_DIR = path.join(HERE, 'languages');
@@ -506,6 +507,17 @@ const ctxRendered = renderContext({
   rules: invariants.rules,
 });
 
+// 账本与一页交接（投影层，确定性）
+const prevLedger = await loadLedger(OUT_DIR);
+const ledgerUpdate = updateLedger(prevLedger.rows, entries, { commit });
+const progressRendered = await buildProgress({
+  indexDir: OUT_DIR,
+  meta: { commit, descriptorVersion, fileCount: entries.length },
+  modules,
+  invariants,
+  ledgerRows: ledgerUpdate.rows,
+});
+
 // files.jsonl
 const fileLines = entries.map((e) => {
   const row = {
@@ -569,6 +581,7 @@ const meta = {
   commit,
   descriptorVersion,
   contextDigest: ctxRendered.digest,
+  progressDigest: progressRendered.digest,
   invariants: { file: '../invariants.json', exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },
   fileCount: entries.length,
   symbolCount: symLines.length,
@@ -637,14 +650,13 @@ const buildMs = Date.now() - t0;
 await fsp.mkdir(OUT_DIR, { recursive: true });
 await fsp.mkdir(path.join(OUT_DIR, 'local'), { recursive: true });
 // 账本：append-only，记录每次变更（供 show --history / compact）
-const prevLedger = await loadLedger(OUT_DIR);
-const ledgerUpdate = updateLedger(prevLedger.rows, entries, { commit });
 await saveLedger(OUT_DIR, ledgerUpdate.rows);
 await fsp.writeFile(path.join(OUT_DIR, 'files.jsonl'), filesJsonl);
 if (emitSymbols) await fsp.writeFile(path.join(OUT_DIR, 'symbols.jsonl'), symbolsJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'modules.json'), modulesJson);
 await fsp.writeFile(path.join(OUT_DIR, 'meta.json'), serializeMeta(meta));
 await fsp.writeFile(path.join(OUT_DIR, 'context.md'), ctxRendered.text);
+await fsp.writeFile(path.join(OUT_DIR, 'progress.md'), progressRendered.text);
 // 本机增量状态（不提交；克隆后首次 refresh 走全量）
 const manifest = {
   schemaVersion: 1,
@@ -674,6 +686,8 @@ const summary = {
     descriptorVersion,
     buildMs,
     contextDigest: ctxRendered.digest,
+    progressDigest: progressRendered.digest,
+    progressTokens: progressRendered.tokens,
     incremental: incrementalStats,
     ledger: { existed: prevLedger.exists, added: ledgerUpdate.added, deleted: ledgerUpdate.deleted, rows: ledgerUpdate.rows.length },
     invariants: { exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },

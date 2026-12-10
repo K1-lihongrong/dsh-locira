@@ -6,6 +6,7 @@ import { buildIndex } from './engine/build.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from './engine/invariants.js'
 import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from './engine/impact.js'
 import { loadLedger, historyOf, foldLedger, saveLedger, serializeLedger, effectiveRows } from './engine/ledger.js'
+import { buildProgress } from './engine/progress.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -17,6 +18,8 @@ const HELP = [
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
   '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]  影响分析',
+  '  locira ci                                         CI 门禁：无变化刷新零 diff + 约束校验（失败退出码 1）',
+  '  locira progress [--write]                        生成一页交接（投影层；--write 写 .locira/progress.md）',
   '  locira show <路径> [--history]                     查看记录与历史（折叠后指向归档）',
   '  locira compact [--keep N]                          世代折叠账本（不改变有效状态）',
   '  locira check [--gate]                             校验依赖约束（--gate：有 error 时退出码 1）',
@@ -77,6 +80,50 @@ export async function main(argv) {
         incremental: summary.incremental,
         buildMs: summary.buildMs,
       }, null, 2))
+      return 0
+    }
+    if (cmd === 'ci') {
+      const root = path.resolve(opts.root)
+      const outDir = path.resolve(opts.out || path.join(root, DEFAULTS.indexDir))
+      const metaBefore = await readJson(path.join(outDir, 'meta.json'))
+      const filesBefore = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))
+      const summary = await buildIndex({ repoRoot: root, outDir, incremental: true, quiet: true })
+      const filesAfter = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))
+      const metaAfter = await readJson(path.join(outDir, 'meta.json'))
+      const drift = filesBefore !== filesAfter
+        || metaBefore.contextDigest !== metaAfter.contextDigest
+        || metaBefore.progressDigest !== metaAfter.progressDigest
+      const idx = await loadIndex(outDir)
+      const inv = await loadInvariantsFile(outDir)
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules })
+      const s = summarize({ violations, stats, rules: inv.rules })
+      const report = {
+        ok: !drift && s.ok,
+        drift,
+        filesDigest: filesAfter,
+        contextDigest: metaAfter.contextDigest ?? null,
+        progressDigest: metaAfter.progressDigest ?? null,
+        incremental: summary.incremental,
+        invariants: { exists: inv.exists, ruleCount: s.ruleCount, violationCount: s.violationCount, errorCount: s.errorCount },
+        violations: violations.slice(0, 10),
+      }
+      console.log(JSON.stringify(report, null, 2))
+      return report.ok ? 0 : 1
+    }
+    if (cmd === 'progress') {
+      const idx = await loadIndex(indexDir)
+      const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
+      const modules = (await readJson(path.join(indexDir, 'modules.json')).catch(() => ({ modules: [] }))).modules || []
+      const inv = await loadInvariantsFile(indexDir)
+      const ledger = await loadLedger(indexDir)
+      const rendered = await buildProgress({ indexDir, meta, modules, invariants: inv, ledgerRows: ledger.rows })
+      if (opts.write || pos.includes('--write')) {
+        await fsp.writeFile(path.join(indexDir, 'progress.md'), rendered.text, 'utf8')
+        console.log(JSON.stringify({ ok: true, written: path.join(indexDir, 'progress.md'), digest: rendered.digest, tokens: rendered.tokens, bytes: rendered.bytes }, null, 2))
+      } else {
+        console.log(rendered.text)
+        console.error(`[locira] progress: ${rendered.tokens} token / ${rendered.bytes} bytes（--write 可写入 .locira/progress.md）`)
+      }
       return 0
     }
     if (cmd === 'show') {

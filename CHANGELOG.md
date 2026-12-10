@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 — 2026-12-10（M3：交接与 CI 门禁）
+
+- `src/engine/progress.js`：一页交接 `progress.md`（投影层，不含时间戳；章节：当前状态 / 最近变更 / approved 约束 / 未决决策 / 数据来源 / 继续时的约束）。**只写状态与约束，不写待办清单**（pilot 教训）。
+- `decisions.md` 可选嵌入：不可重建的决策理由必须由人写并标 `unrecoverable`。
+- 构建产物新增 `.locira/progress.md` + `meta.progressDigest`；实测 18k 文件仓库 **328 token**（预算 1,500）。
+- CLI `locira progress [--write]`、`locira ci`（CI 门禁：无变化刷新零 diff + 约束校验，失败退出码 1）。
+- 测试：42 项通过（新增 progress 确定性/章节/预算/decisions 嵌入/刷新稳定性）。
+
 ## 0.6.0 — 2026-12-10（M2 收口：账本与世代折叠）
 
 - `src/engine/ledger.js`：append-only 账本（`upsert`/`rekey`/`fold` 行、rev、内容签名 sig、删除标记），无时间戳、确定性序列化。
