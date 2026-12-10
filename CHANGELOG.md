@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 — 2026-12-10（M0 装载）
+
+- 仓库/展示名改为 **dsh-Locira**（npm 包名仍为小写 `dsh-locira`）。
+- 修复 `cordis.patch.yml`：顶层数组 + `insert` 条目，`--dump-config` 可见。
+- 修复 `apply` 返回值导致的 cordis `Invalid effect`；插件在隔离 profile 中激活成功。
+- 新增 `docs/M0-STATUS.md`：装载证据 + CLI 凭据阻塞说明。
+
 ## 0.1.0 — 2026-12-10（M0 进行中）
 
 - 引擎：`src/engine/search.js`（索引加载 + BM25 式打分 + 确定性清单渲染 + digest）。

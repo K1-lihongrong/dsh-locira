@@ -10,8 +10,6 @@ import { loadIndex, find, renderPlan, digest } from '../engine/search.js'
 export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
 export const C1_HASH = digest(C1_TEXT)
 
-const TOOL_NAMES = ['locira_find', 'locira_status']
-
 export function createRuntime({ defineTool }) {
   return {
     name: 'locira',
@@ -35,9 +33,8 @@ export function createRuntime({ defineTool }) {
         handler: (inv) => handleCommand(inv, state, config),
       })
 
-      if (!config.enabled) {
-        return { disabled: true, ...TOOL_NAMES.reduce((a, n) => ((a[n] = false), a), {}) }
-      }
+      // 注意：cordis 的 apply 不得返回非 disposer 值（会被当成 effect 报 Invalid effect）。
+      if (!config.enabled) return
 
       // C1：唯一的前缀层注入，静态文案，只注册一次。
       ctx.systemPrompt.section({ name: 'locira', order: 60, text: C1_TEXT })
@@ -112,7 +109,6 @@ export function createRuntime({ defineTool }) {
         },
       }))
 
-      return { disabled: false, promptHash: C1_HASH }
     },
   }
 }
