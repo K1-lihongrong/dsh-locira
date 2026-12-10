@@ -9,7 +9,7 @@ import { loadIndex, find, renderPlan, digest } from '../engine/search.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from '../engine/invariants.js'
 import { buildDependencyGraph, resolveSeeds, impact, renderImpact, aggregateByModule } from '../engine/impact.js'
 import { renderV0, renderV1, digest as renderDigest } from '../engine/render.js'
-import { loadLedger, historyOf } from '../engine/ledger.js'
+import { loadLedger, historyWithArchive } from '../engine/ledger.js'
 import { checkEdit, guardMessage } from '../engine/guard.js'
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
@@ -336,7 +336,7 @@ async function handleCommand(inv, state, config) {
       const hit = files.find((f) => f.path === arg) || files.find((f) => f.path.startsWith(arg + '/')) || files.find((f) => f.path.includes(arg))
       if (!hit) return { kind: 'success', text: '没有找到：' + arg }
       const ledger = await loadLedger(path.resolve(config.indexDir))
-      const hist = historyOf(ledger.rows, hit.path).slice(-5)
+      const hist = (await historyWithArchive(path.resolve(config.indexDir), ledger.rows, hit.path)).rows.slice(-5)
       const lines = [
         `${hit.path}`,
         `- 模块：${hit.module}｜行数：${hit.lines}`,

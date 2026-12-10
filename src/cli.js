@@ -7,7 +7,7 @@ import { loadIndex, find, renderPlan, digest } from './engine/search.js'
 import { buildIndex } from './engine/build.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from './engine/invariants.js'
 import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from './engine/impact.js'
-import { loadLedger, historyOf, foldLedger, saveLedger, serializeLedger, effectiveRows } from './engine/ledger.js'
+import { loadLedger, historyOf, historyWithArchive, foldLedger, saveLedger, serializeLedger, effectiveRows } from './engine/ledger.js'
 import { buildProgress } from './engine/progress.js'
 import { loadRulesFile, listRules, approveRule, saveRulesFile, scaffoldFiles } from './engine/rules.js'
 import { runDoctor } from './engine/doctor.js'
@@ -306,12 +306,14 @@ export async function main(argv) {
       const idx = await loadIndex(indexDir)
       const entry = idx.files.find((f) => f.path === target)
       const ledger = await loadLedger(indexDir)
-      const hist = historyOf(ledger.rows, target)
+      const histResult = await historyWithArchive(indexDir, ledger.rows, target)
+      const hist = histResult.rows
       const out = {
         path: target,
         found: Boolean(entry),
         record: entry ? { module: entry.module, doc: entry.doc, decls: (entry.decls || []).length, exports: (entry.exports || []).map((d) => d.name), imports: entry.imports } : null,
         history: hist,
+        historyErrors: histResult.errors,
       }
       if (pos.includes('--history') || opts.history) console.log(JSON.stringify(out, null, 2))
       else console.log(JSON.stringify({ ...out, history: hist.slice(-3) }, null, 2))

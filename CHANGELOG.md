@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 — 2026-12-10（历史跨归档展开）
+
+- `ledger.js`：新增 `loadArchive` / `historyWithArchive`——按 `fold` 行的 `archive_ref` 展开归档 rev，与当前账本合并按 rev 升序，每行标 `source: ledger | archive:<file>`。
+- `locira show --history` 与运行时 `/locira 看` 现在能看到折叠前的完整历史（实测：compact keep 1 后 rev 1–3 来自 archive、rev 4 来自 ledger，fold 标记保留）。
+- 测试：91 项通过（新增归档展开断言）。
+- 文档：BOUNDARIES C2 更新。
+
 ## 0.20.0 — 2026-12-10（版本/脚本对齐 + C4 仿真）
 
 - 版本统一：`package.json` 0.20.0（与 CHANGELOG 对齐）；新增 `npm run sim / e2e / doctor / check`。

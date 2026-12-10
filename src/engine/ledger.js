@@ -127,6 +127,35 @@ export function foldLedger(rows, { keep = 2, gen = 1 } = {}) {
   return { rows: nextRows, archiveRows, gen, archivedCount: archived.length, foldedIds: folds.length, archiveFile }
 }
 
+/** 读归档文件（相对 indexDir）；坏行忽略。 */
+export async function loadArchive(indexDir, file) {
+  try {
+    const text = await fsp.readFile(path.join(indexDir, file), 'utf8')
+    return { rows: parseLedger(text), exists: true, error: null }
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return { rows: [], exists: false, error: null }
+    return { rows: [], exists: false, error: err && err.message ? err.message : String(err) }
+  }
+}
+
+/**
+ * 完整历史：当前账本 + 折叠归档（按 fold 行的 archive_ref 展开），按 rev 升序。
+ * 返回 rows 每行附 source: 'ledger' | 'archive:<file>'。
+ */
+export async function historyWithArchive(indexDir, rows, id) {
+  const merged = []
+  const errors = []
+  for (const r of historyOf(rows, id)) {
+    if (r.op !== 'fold') { merged.push({ ...r, source: 'ledger' }); continue }
+    const arch = await loadArchive(indexDir, r.archive_ref && r.archive_ref.file ? r.archive_ref.file : '')
+    if (arch.error) errors.push(arch.error)
+    for (const a of arch.rows) if (a.id === id && a.op === 'upsert') merged.push({ ...a, source: 'archive:' + (r.archive_ref?.file || '') })
+    merged.push({ ...r, source: 'ledger' })
+  }
+  merged.sort((a, b) => (a.rev || 0) - (b.rev || 0) || (a.op < b.op ? -1 : 1))
+  return { rows: merged, errors }
+}
+
 /** 读账本；不存在返回空。 */
 export async function loadLedger(indexDir) {
   try {
