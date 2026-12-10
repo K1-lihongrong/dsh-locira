@@ -10,7 +10,7 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 
 - 仓库：E:\\.vibe coding\\dsh-Locira，分支 main，工作区干净；
 - 版本：package.json v0.30.0；
-- 测试：node --test **100/100**；npm run check 通过；
+- 测试：node --test **108/108**；npm run check 通过；
 - 真宿主 e2e：npm run e2e:mock 矩阵全 PASS（tool×3 / inline-b1 / guard-deny / guard-warn / c4 / readV1）；
 - 三仓 dogfood：deepseek-harness（18,866 文件）、自身（72）、Rust dsh-multiver（206）。
 
@@ -69,7 +69,7 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 ~~~powershell
 cd "E:\.vibe coding\dsh-Locira"
 npm run check
-npm test                      # 100/100
+npm test                      # 108/108
 $env:DSH_HOME = "E:\.LLM-AGENTS\deepseek-harness\homes\i1"
 npm run e2e:mock              # 真宿主 mock 矩阵，全 PASS
 # 真实 provider（需 key）

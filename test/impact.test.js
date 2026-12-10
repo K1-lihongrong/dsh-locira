@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from '../src/engine/impact.js'
 import { resolveImport } from '../src/engine/invariants.js'
+import { loadDescriptors } from '../src/engine/descriptors.js'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
 
 const files = [
   { path: 'src/a.js', module: 'src', imports: ['./b.js'] },
@@ -57,21 +62,27 @@ test('module aggregation and rendering are deterministic', () => {
   assert.equal(renderImpact(r, { query: 'src/c.js' }), renderImpact(r, { query: 'src/c.js' }))
 })
 
-test('rust module paths resolve crate/self/super', () => {
-  const fileSet = new Set(['src-tauri/src/config.rs', 'src-tauri/src/domain/mod.rs', 'src-tauri/src/a/b.rs'])
-  assert.equal(resolveImport('src-tauri/src/domain.rs', 'crate::config::Config', fileSet), 'src-tauri/src/config.rs')
-  assert.equal(resolveImport('src-tauri/src/domain.rs', 'crate::domain::VersionId', fileSet), 'src-tauri/src/domain/mod.rs')
-  assert.equal(resolveImport('src-tauri/src/a/b.rs', 'self::x::Y', fileSet), null)
-  assert.equal(resolveImport('src-tauri/src/a/b.rs', 'super::d::E', fileSet), null)
+test('rust module paths resolve crate/self/super', async () => {
+  const ds = await loadDescriptors(path.join(HERE, '..', 'src', 'engine', 'languages'))
+  // crate 根由索引里的 marker 文件判定：Cargo.toml 在 src-tauri/ 下
+  const fileSet = new Set(['src-tauri/Cargo.toml', 'src-tauri/src/config.rs', 'src-tauri/src/domain/mod.rs', 'src-tauri/src/a/b.rs'])
+  assert.equal(resolveImport('src-tauri/src/domain.rs', 'crate::config::Config', fileSet, ds), 'src-tauri/src/config.rs')
+  assert.equal(resolveImport('src-tauri/src/domain.rs', 'crate::domain::VersionId', fileSet, ds), 'src-tauri/src/domain/mod.rs')
+  assert.equal(resolveImport('src-tauri/src/a/b.rs', 'self::x::Y', fileSet, ds), null)
+  assert.equal(resolveImport('src-tauri/src/a/b.rs', 'super::d::E', fileSet, ds), null)
+  // 没有 marker 就不猜（宁可解析不到，也不指错地方）
+  assert.equal(resolveImport('src-tauri/src/domain.rs', 'crate::config::Config', new Set(['src-tauri/src/config.rs']), ds), null)
 })
 
-test('rust reverse graph finds importers of a domain file', () => {
+test('rust reverse graph finds importers of a domain file', async () => {
+  const ds = await loadDescriptors(path.join(HERE, '..', 'src', 'engine', 'languages'))
   const files2 = [
+    { path: 'src-tauri/Cargo.toml', module: 'src-tauri', imports: [] },
     { path: 'src-tauri/src/config.rs', module: 'src-tauri', imports: ['crate::domain::VersionId', 'serde::Deserialize'] },
     { path: 'src-tauri/src/domain.rs', module: 'src-tauri', imports: [] },
     { path: 'src-tauri/src/lib.rs', module: 'src-tauri', imports: ['crate::config::Config'] },
   ]
-  const g = buildDependencyGraph(files2)
+  const g = buildDependencyGraph(files2, ds)
   const seeds = resolveSeeds(files2, 'src-tauri/src/domain.rs')
   const r = impact(g, { files: files2, seeds, depth: 2 })
   const paths = r.layers.flatMap((l) => l.items.map((i) => i.path))

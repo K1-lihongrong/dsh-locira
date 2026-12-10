@@ -7,6 +7,7 @@
  */
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { descriptorFor, resolveSpecFile } from './importpath.js'
 
 export const RULE_STATUS = ['draft', 'reviewing', 'approved', 'superseded', 'obsolete']
 export const CONF_LEVELS = ['E', 'I', 'U']
@@ -145,71 +146,19 @@ export function matchesModuleGlob(glob, module) {
   return false
 }
 
-const EXTS = ['', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.go', '.rs', '.java', '.kt', '.php', '.rb', '.cs', '.swift', '.scala', '.dart', '.vue']
-
-const RUST_PREFIX = /^(?:crate|self|super)::/
-
-/** Rust 路径前缀模块化解析：crate::a::b / self::a / super::a。 */
-function resolveRust(fromPath, spec, fileSet) {
-  const m = spec.match(/^(crate|self|super)::(.+)$/)
-  if (!m) return null
-  const parts = m[2].split('::').filter(Boolean)
-  if (parts.length === 0) return null
-  const fromDir = fromPath.includes('/') ? fromPath.slice(0, fromPath.lastIndexOf('/')) : ''
-  const up = (dir, n) => { let d = dir; for (let i = 0; i < n; i++) d = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '.'; return d === '.' ? '' : d }
-  let base = ''
-  if (m[1] === 'crate') {
-    // crate 根 = 最近一级 src 目录（找不到则不猜）
-    const segs = fromPath.split('/')
-    const srcIdx = segs.lastIndexOf('src')
-    if (srcIdx < 0) return null
-    base = segs.slice(0, srcIdx + 1).join('/')
-  } else if (m[1] === 'self') {
-    base = fromDir
-  } else {
-    base = up(fromDir, 1)
-  }
-  const modPath = parts.join('/')
-  const candidates = [
-    (base ? base + '/' : '') + modPath + '.rs',
-    (base ? base + '/' : '') + modPath + '/mod.rs',
-    modPath + '.rs',
-    modPath + '/mod.rs',
-  ]
-  // use 可以指向类型：尝试逐级截断（crate::config::Config → config）
-  for (let cut = parts.length; cut >= 1; cut--) {
-    const p = parts.slice(0, cut).join('/')
-    for (const ext of ['.rs', '/mod.rs']) {
-      const cand = (base ? base + '/' : '') + p + ext
-      if (fileSet.has(cand)) return cand
-    }
-  }
-  for (const cand of candidates) if (fileSet.has(cand)) return cand
-  return null
-}
-
-/** 相对 import 解析到索引内的文件路径（解析不到返回 null）。 */
-export function resolveImport(fromPath, spec, fileSet) {
-  if (RUST_PREFIX.test(spec)) return resolveRust(fromPath, spec, fileSet)
-  if (!spec.startsWith('.')) return null
-  const dir = fromPath.includes('/') ? fromPath.slice(0, fromPath.lastIndexOf('/')) : ''
-  const base = path.posix.normalize(path.posix.join(dir, spec))
-  for (const ext of EXTS) {
-    const cand = base + ext
-    if (fileSet.has(cand)) return cand
-  }
-  for (const ext of EXTS) {
-    const cand = path.posix.join(base, 'index' + ext)
-    if (fileSet.has(cand)) return cand
-  }
-  return null
+/**
+ * import 说明符 → 索引内确实存在的文件路径（解析不到返回 null）。
+ * 语言知识全部来自描述符（同 C5 守卫共用 importpath.js），本文件不含任何语言名。
+ */
+export function resolveImport(fromPath, spec, fileSet, descriptors) {
+  return resolveSpecFile(fromPath, spec, descriptorFor(fromPath, descriptors), fileSet)
 }
 
 /**
  * 求依赖类规则。files 来自 files.jsonl（需含 path/module/imports）。
  * 返回 { violations, stats }；确定性：按 ruleId/path 排序。
  */
-export function evaluateDependencyRules({ files, rules }) {
+export function evaluateDependencyRules({ files, rules, descriptors = null }) {
   const fileSet = new Set(files.map((f) => f.path))
   const byPath = new Map(files.map((f) => [f.path, f]))
   const violations = []
@@ -224,7 +173,7 @@ export function evaluateDependencyRules({ files, rules }) {
       if (!matchesAny(rule.from, [file.path, file.module])) continue
       const resolved = []
       for (const spec of file.imports) {
-        const target = resolveImport(file.path, spec, fileSet)
+        const target = resolveImport(file.path, spec, fileSet, descriptors)
         if (!target) continue
         const tf = byPath.get(target)
         if (!tf) continue

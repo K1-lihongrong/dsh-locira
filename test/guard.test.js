@@ -121,3 +121,85 @@ test('fail-open: missing new_string allows the edit', async () => {
   const handler = listeners['fs/edit-intent'][0]
   assert.equal(await handler(target(), { name: 'edit', args: {} }, allow), undefined)
 })
+// ---------------------------------------------------------------- C5 v2（0.31.0）
+import { extractImportsFor, resolveSpec, descriptorFor } from '../src/engine/guard.js'
+import { loadDescriptors } from '../src/engine/descriptors.js'
+
+const DS = await loadDescriptors(path.join(HERE, '..', 'src', 'engine', 'languages'))
+const RULE_RUST = { ...RULE, from: ['src/auth/**'], to: ['src/pay/**'] }
+
+test('C5 v2: 描述符提取器补上通用正则漏掉的写法（Go import 块）', () => {
+  const text = 'import (\n\t"fmt"\n\t"os"\n)'
+  assert.deepEqual(extractImports(text), [], '通用正则确实抓不到 import 块')
+  const got = extractImportsFor('cmd/tool/main.go', text, DS)
+  assert.ok(got.includes('fmt') && got.includes('os'), JSON.stringify(got))
+})
+
+test('C5 v2: 并集不丢召回（裸 import 只靠正则，动态 import 只靠描述符）', () => {
+  const text = ["import './side-effect'", "const m = await import('./lazy.js')"].join('\n')
+  assert.deepEqual(extractImports(text), ['./side-effect'])
+  const got = extractImportsFor('src/a.js', text, DS)
+  assert.ok(got.includes('./side-effect'), '正则独有的必须保留')
+  assert.ok(got.includes('./lazy.js'), '描述符独有的必须补上')
+})
+
+test('C5 v2: 未登记扩展名退回通用正则（不抛错）', () => {
+  assert.equal(descriptorFor('notes.unknownext', DS), null)
+  assert.deepEqual(extractImportsFor('notes.unknownext', "const y = require('./y')", DS), ['./y'])
+})
+
+test('C5 v2: 描述符声明的路径解析（crate:: / super:: / self::）', () => {
+  const rs = DS.byExt.get('rs')
+  const files = new Set(['Cargo.toml', 'src-tauri/Cargo.toml', 'src/auth/session.rs', 'src-tauri/src/backup.rs'])
+  // crate:: = crate 根（Cargo.toml 所在目录）+ src/；super:: = 父模块 = 该文件所在目录；self:: = 本目录
+  assert.equal(resolveSpec('src/auth/session.rs', 'crate::pay::client', rs, files), 'src/pay/client')
+  assert.equal(resolveSpec('src-tauri/src/backup.rs', 'crate::config', rs, files), 'src-tauri/src/config')
+  assert.equal(resolveSpec('src/auth/session.rs', 'super::pay::client', rs, files), 'src/auth/pay/client')
+  assert.equal(resolveSpec('src/auth/session.rs', 'self::util', rs, files), 'src/auth/util')
+  // 找不到 Cargo.toml → 不猜（返回 null，而不是指到 src/ 下）
+  assert.equal(resolveSpec('src/auth/session.rs', 'crate::pay', rs, new Set(['src/auth/session.rs'])), null)
+  // 外部 crate 不猜成仓库路径
+  assert.equal(resolveSpec('src/auth/session.rs', 'serde::Deserialize', rs, files), 'serde::Deserialize')
+  // 没有 resolve 声明的语言沿用相对路径规则
+  assert.equal(resolveSpec('src/auth/session.js', '../pay/client.js', DS.byExt.get('js')), 'src/pay/client.js')
+})
+
+test('C5 v2: 多级父级不猜（返回 null，守卫跳过而不是误判）', () => {
+  const rs = DS.byExt.get('rs')
+  assert.equal(resolveSpec('src/a/b/x.rs', 'super::super::y', rs), null)
+  assert.equal(checkEdit({ rules: [RULE_RUST], filePath: 'src/a/b/x.rs', addedText: 'use super::super::pay;', descriptors: DS }), null)
+})
+
+test('C5 v2: Rust crate:: 命中 from/to 规则（旧启发式抓不到）', () => {
+  const added = 'use crate::pay::client;'
+  assert.equal(checkEdit({ rules: [RULE_RUST], filePath: 'src/auth/session.rs', addedText: added }), null)
+  const hit = checkEdit({ rules: [RULE_RUST], filePath: 'src/auth/session.rs', addedText: added, descriptors: DS, files: ['Cargo.toml'] })
+  assert.ok(hit)
+  assert.equal(hit.to, 'src/pay/client')
+  assert.equal(hit.spec, 'crate::pay::client')
+})
+
+test('C5 v2: 目录形态的 import 也能命中 /** 规则', () => {
+  const hit = checkEdit({ rules: [RULE], filePath: 'src/auth/session.js', addedText: "import x from '../pay'", descriptors: DS })
+  assert.ok(hit)
+  assert.equal(hit.to, 'src/pay')
+})
+
+test('C5 v2: runtime 走描述符解析，deny 模式拦下 crate:: 违规', async () => {
+  seed()
+  // crate 根靠索引里的 marker 文件判定：补一条 Cargo.toml
+  fs.appendFileSync(
+    path.join(IDX, 'files.jsonl'),
+    JSON.stringify({ path: 'Cargo.toml', lang: 'toml', bytes: 40, lines: 2, exports: [], imports: [], decls: [], testTitles: [], isTest: false, module: 'root' }) + '\n',
+  )
+  const { ctx, listeners } = makeCtx()
+  runtime.apply(ctx, { indexDir: IDX, assist: 'tool', guard: { enabled: true, mode: 'deny' } })
+  const handler = listeners['fs/edit-intent'][0]
+  const rsTarget = { displayPath: path.join(ROOT, 'src/auth/session.rs') }
+  await assert.rejects(
+    () => handler(rsTarget, { name: 'edit', args: { file_path: 'src/auth/session.rs', old_string: 'x', new_string: 'use crate::pay::client;' } }, allow),
+    /违反约束/,
+  )
+  // 同一个文件里的合规 Rust 编辑放行
+  assert.equal(await handler(rsTarget, { name: 'edit', args: { new_string: 'use crate::auth::util;' } }, allow), undefined)
+})

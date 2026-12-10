@@ -6,7 +6,7 @@ import path from 'node:path'
 import { resolveImport } from './invariants.js'
 
 /** 建正向/反向依赖图（仅相对 import；裸包名跳过并计数）。 */
-export function buildDependencyGraph(files) {
+export function buildDependencyGraph(files, descriptors = null) {
   const fileSet = new Set(files.map((f) => f.path))
   const forward = new Map()
   const reverse = new Map()
@@ -19,7 +19,7 @@ export function buildDependencyGraph(files) {
   }
   for (const f of files) {
     for (const spec of f.imports || []) {
-      const target = resolveImport(f.path, spec, fileSet)
+      const target = resolveImport(f.path, spec, fileSet, descriptors)
       if (!target) { unresolved++; continue }
       add(forward, f.path, target)
       add(reverse, target, f.path)

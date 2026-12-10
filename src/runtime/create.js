@@ -7,6 +7,7 @@
  */
 import path from 'node:path'
 import fsp from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { normalizeConfig } from '../config.js'
 import { loadIndex, find, renderPlan, digest } from '../engine/search.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from '../engine/invariants.js'
@@ -14,7 +15,11 @@ import { buildDependencyGraph, resolveSeeds, impact, renderImpact, aggregateByMo
 import { renderV0, renderV1, digest as renderDigest } from '../engine/render.js'
 import { loadLedger, historyWithArchive } from '../engine/ledger.js'
 import { checkEdit, guardMessage } from '../engine/guard.js'
+import { loadDescriptors } from '../engine/descriptors.js'
 import { loadRepoConfig } from '../engine/config-file.js'
+
+/** 语言描述符目录（与索引构建用的是同一份）。 */
+const LANGS_DIR = fileURLToPath(new URL('../engine/languages/', import.meta.url))
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
 export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
@@ -36,6 +41,12 @@ export function createRuntime({ defineTool, createUserMessage }) {
         repoConfigs: new Map(), // root → { config, mtimeMs }
         nudgedRoots: new Set(),
         session: { nudged: false, injected: new Map(), tokens: 0, pendingGuard: [], baselines: new Map() },
+      }
+      /** C5 用的描述符：与索引同一份提取器；加载失败 → null（守卫退回通用正则）。 */
+      let descriptorPromise = null
+      const descriptorsFor = () => {
+        if (!descriptorPromise) descriptorPromise = loadDescriptors(LANGS_DIR).catch(() => null)
+        return descriptorPromise
       }
       /** 某个 agent 的仓库根（会话工作目录；服务缺失回退进程 cwd）。 */
       const rootFor = (agent) => {
@@ -82,7 +93,7 @@ export function createRuntime({ defineTool, createUserMessage }) {
       ctx.commands.register({
         name: 'locira',
         description: '仓库记忆：查看/检索/影响分析/检查/刷新（中文子命令）',
-        handler: (inv) => handleCommand(inv, state, config, ensure, cfgFor),
+        handler: (inv) => handleCommand(inv, state, config, ensure, cfgFor, descriptorsFor),
       })
 
       // 注意：cordis 的 apply 不得返回非 disposer 值（会被当成 effect 报 Invalid effect）。
@@ -102,7 +113,15 @@ export function createRuntime({ defineTool, createUserMessage }) {
             const abs = target && (target.displayPath || target.path) ? String(target.displayPath || target.path) : ''
             const rel = abs ? path.relative(path.dirname(loaded.dir), abs).replace(/\\/g, '/') : String(args.file_path || '').replace(/\\/g, '/')
             const added = String(args.new_string || '')
-            const violation = checkEdit({ rules: loaded.invariants?.rules || [], filePath: rel, addedText: added })
+            // 描述符驱动：与索引同一份 import 提取器 + 描述符声明的路径解析（如 crate:: → src/）
+            const ds = await descriptorsFor()
+            const violation = checkEdit({
+              rules: loaded.invariants?.rules || [],
+              filePath: rel,
+              addedText: added,
+              descriptors: ds,
+              files: loaded.index?.files || null,
+            })
             if (!violation) return next()
             if (loaded.cfg.guardMode === 'deny') throw new Error(guardMessage(violation))
             state.session.pendingGuard.push({ mode: loaded.cfg.guardMode, violation })
@@ -350,7 +369,7 @@ const SUBCOMMAND_ALIASES = {
   check: 'check', refresh: 'refresh', config: 'config', help: 'help',
 }
 
-async function handleCommand(inv, state, config, ensure, cfgFor) {
+async function handleCommand(inv, state, config, ensure, cfgFor, descriptorsFor) {
   const raw = String(inv.rawInput || '').trim()
   const [first, ...rest] = raw.split(/\s+/)
   const sub = SUBCOMMAND_ALIASES[first] || (first ? 'unknown' : 'help')
@@ -399,7 +418,7 @@ async function handleCommand(inv, state, config, ensure, cfgFor) {
       if (!arg) return { kind: 'success', text: '用法：/locira 影响 <路径或模块>' }
       const loaded = await ensure(agent)
       if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }
-      const graph = buildDependencyGraph(loaded.index.files)
+      const graph = buildDependencyGraph(loaded.index.files, await descriptorsFor())
       const seeds = resolveSeeds(loaded.index.files, arg)
       const res = impact(graph, { files: loaded.index.files, seeds, depth: 2, rank: 'bfs', top: 60, query: arg })
       const agg = aggregateByModule(res, loaded.index.files)
@@ -410,7 +429,7 @@ async function handleCommand(inv, state, config, ensure, cfgFor) {
       const loaded = await ensure(agent)
       if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }
       const invs = loaded.invariants || (await loadInvariantsFile(loaded.dir))
-      const { violations, stats } = evaluateDependencyRules({ files: loaded.index.files, rules: invs.rules })
+      const { violations, stats } = evaluateDependencyRules({ files: loaded.index.files, rules: invs.rules, descriptors: await descriptorsFor() })
       const s = summarize({ violations, stats, rules: invs.rules })
       const lines = [
         'locira 检查',

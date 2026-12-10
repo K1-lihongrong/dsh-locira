@@ -17,6 +17,16 @@ import { compareRuns } from './engine/cache-sim.js'
 import { formatPrComment } from './engine/pr-comment.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
+import { loadDescriptors } from './engine/descriptors.js'
+import { fileURLToPath } from 'node:url'
+
+/** 语言描述符（与索引构建、C5 守卫同一份）。 */
+const LANGS_DIR = fileURLToPath(new URL('./engine/languages/', import.meta.url))
+let descriptorsPromise = null
+const descriptors = () => {
+  if (!descriptorsPromise) descriptorsPromise = loadDescriptors(LANGS_DIR).catch(() => null)
+  return descriptorsPromise
+}
 
 const HELP = [
   'locira —— 仓库记忆 CLI',
@@ -172,8 +182,8 @@ export async function main(argv) {
       const idx = await loadIndex(indexDir)
       const inv = await loadInvariantsFile(indexDir)
       const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
-      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules })
-      const graph = buildDependencyGraph(idx.files)
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors() })
+      const graph = buildDependencyGraph(idx.files, await descriptors())
       const check = { ...summarize({ violations, stats, rules: inv.rules }), violations, graphEdges: graph.edges, graphUnresolved: graph.unresolved }
       const target = pos.slice(1).join(' ').trim()
       let imp = null
@@ -305,7 +315,7 @@ export async function main(argv) {
         || metaBefore.progressDigest !== metaAfter.progressDigest
       const idx = await loadIndex(outDir)
       const inv = await loadInvariantsFile(outDir)
-      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules })
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors() })
       const s = summarize({ violations, stats, rules: inv.rules })
       const report = {
         ok: !drift && s.ok,
@@ -395,7 +405,7 @@ export async function main(argv) {
       const query = pos.slice(1).join(' ').trim()
       if (!query) { console.error('用法：locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst]'); return 2 }
       const idx = await loadIndex(indexDir)
-      const graph = buildDependencyGraph(idx.files)
+      const graph = buildDependencyGraph(idx.files, await descriptors())
       const seeds = resolveSeeds(idx.files, query)
       const res = impact(graph, { files: idx.files, seeds, depth: opts.depth, rank: opts.rank === 'bestfirst' ? 'bestfirst' : 'bfs', top: 60, query })
       if (opts.json) {
@@ -412,9 +422,9 @@ export async function main(argv) {
       const idx = await loadIndex(indexDir)
       const inv = await loadInvariantsFile(indexDir)
       const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
-      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules })
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors() })
       const summary = summarize({ violations, stats, rules: inv.rules })
-      const graph = buildDependencyGraph(idx.files)
+      const graph = buildDependencyGraph(idx.files, await descriptors())
       const report = {
         ...summary,
         graphEdges: graph.edges,

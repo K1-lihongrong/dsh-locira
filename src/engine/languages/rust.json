@@ -137,6 +137,29 @@
       "name": "$1"
     }
   ],
+  "resolve": {
+    "sep": "::",
+    "rules": [
+      {
+        "match": "^crate::",
+        "base": "crate",
+        "marker": "Cargo.toml",
+        "sub": "src"
+      },
+      {
+        "match": "^super::",
+        "base": "parent"
+      },
+      {
+        "match": "^self::",
+        "base": "dir"
+      }
+    ],
+    "exts": [
+      ".rs",
+      "/mod.rs"
+    ]
+  },
   "testTitles": [
     {
       "re": "^[ \\t]*fn\\s+(test_[A-Za-z0-9_]*)",

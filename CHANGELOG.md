@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.31.0 — 2026-12-10（交接续跑会话的产出：C5/依赖解析统一）
+
+> 本版改动由「从 docs/HANDOFF-LOCIRA-DEV.md 继续」的续跑会话完成，lead 复核后提交。
+
+- **新增 src/engine/importpath.js**：唯一一份「import 说明符 → 仓库内路径」解析器；语言知识全部来自描述符 resolve 块（match/base/marker/sub/exts），引擎里零语言名。
+- **C5 守卫**：import 抽取 = 描述符提取器 ∪ 通用正则（并集，不丢召回）；路径解析走共享模块；/** 规则可命中目录形态 import。
+- **invariants.js**：删除手写 resolveRust()（违反 ADR-0001），resolveImport 改走描述符；evaluateDependencyRules 接受 descriptors。
+- **impact / cli / runtime**：descriptors 贯穿（locira check、impact、/locira 检查 与 C5 同一套语言知识）。
+- **rust.json**：新增 resolve 块；crate 根通过向上找 Cargo.toml 定位（实测 dsh-multiver 的 crate 在 src-tauri/，写死 src 会指错；指错比指不到更糟）。
+- 测试：108/108（新增 8 项，覆盖 Go 块 import / 动态 import / Rust crate 路径 / 目录形态规则）。
+
 ## 0.30.0 — 2026-12-10（mock e2e 覆盖 C3 V1）
 
 - mock 增加 `[READ]` 模式：返回一次 `read` 工具调用。
