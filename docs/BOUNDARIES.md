@@ -1,4 +1,4 @@
-# 已知边界（v0.23.0）
+# 已知边界（v0.24.0）
 
 > 这份文档存在的目的：不让"测试全绿"被误读成"什么都能做"。
 > 每条都写清「边界是什么、为什么、怎么解除」。
@@ -39,6 +39,7 @@
 |---|---|
 | 索引目录按会话解析 | 插件用 `ctx.workingDirectory.get(agent.session)` 取每个会话的 cwd，再拼 `indexDir`；多会话/多仓库互不串味；服务缺失时回退到进程 cwd |
 | 索引缓存按目录隔离 | 每个目录独立缓存 index/modules/invariants 与 C4 基线；C3 的 V1 去重 key 含目录前缀 |
+| 仓库配置被插件遵守 | 按 agent 的仓库根读 `locira/config.json`（mtime 缓存）：`indexDir`/`assist` 按仓库生效；`guard.enabled/mode` 也按仓库生效；宿主显式值仍作为默认 |
 
 ## D. 一致性说明
 

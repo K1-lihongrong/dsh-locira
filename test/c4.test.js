@@ -72,10 +72,12 @@ test('C4: index refresh (filesJsonlDigest change) also notifies once', async () 
   assert.equal((d2.messages || []).length, 0)
 })
 
-test('C4: tool mode registers no C4 listener', () => {
+test('C4: tool mode emits no reminder even after a change', async () => {
   seed()
   const { ctx, listeners } = makeCtx()
   runtime.apply(ctx, { indexDir: IDX, assist: 'tool' })
-  // 只有缓存观察器；inline 模式才有 C2/C4
-  assert.equal((listeners['agent/pre-step'] || []).length, 1)
+  await step(listeners)
+  fs.writeFileSync(path.join(IDX, 'invariants.json'), JSON.stringify({ version: 1, rules: [{ id: 'x', kind: 'forbidden_dependency', from: ['a/**'], to: ['b/**'], severity: 'warn', conf: 'I', status: 'draft' }] }))
+  const d = await step(listeners)
+  assert.equal((d.messages || []).length, 0, 'tool 模式不应有自动提醒')
 })

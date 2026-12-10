@@ -105,11 +105,13 @@ test('runtime block mode marks the edit result as failed with feedback', async (
   assert.ok(d.feedback[0].text.includes('违反约束'))
 })
 
-test('guard disabled: no edit-intent listener at all', () => {
+test('guard disabled: listener exists but allows the edit', async () => {
   seed()
   const { ctx, listeners } = makeCtx()
   runtime.apply(ctx, { indexDir: IDX, assist: 'tool', guard: { enabled: false } })
-  assert.equal(listeners['fs/edit-intent'], undefined)
+  assert.equal(typeof listeners['fs/edit-intent'][0], 'function')
+  const out = await listeners['fs/edit-intent'][0](target(), editExec("import x from '../pay/client.js'"), allow)
+  assert.equal(out, undefined)
 })
 
 test('fail-open: missing new_string allows the edit', async () => {

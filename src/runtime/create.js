@@ -14,6 +14,7 @@ import { buildDependencyGraph, resolveSeeds, impact, renderImpact, aggregateByMo
 import { renderV0, renderV1, digest as renderDigest } from '../engine/render.js'
 import { loadLedger, historyWithArchive } from '../engine/ledger.js'
 import { checkEdit, guardMessage } from '../engine/guard.js'
+import { loadRepoConfig } from '../engine/config-file.js'
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
 export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
@@ -32,28 +33,56 @@ export function createRuntime({ defineTool, createUserMessage }) {
         promptChangeCount: 0,
         preSteps: 0,
         indexes: new Map(), // dir → { index, modules, invariants, error, promise }
+        repoConfigs: new Map(), // root → { config, mtimeMs }
+        nudgedRoots: new Set(),
         session: { nudged: false, injected: new Map(), tokens: 0, pendingGuard: [], baselines: new Map() },
       }
-      /** 某个 agent 视角下的索引目录。 */
-      const dirFor = (agent) => {
+      /** 某个 agent 的仓库根（会话工作目录；服务缺失回退进程 cwd）。 */
+      const rootFor = (agent) => {
         try {
           const wd = typeof ctx.get === 'function' ? ctx.get('workingDirectory') : null
           if (wd && typeof wd.get === 'function' && agent && agent.session) {
             const root = wd.get(agent.session)
-            if (root) return path.resolve(root, config.indexDir)
+            if (root) return path.resolve(root)
           }
         } catch {
           /* 服务缺失 → 回退 */
         }
-        return path.resolve(config.indexDir)
+        return process.cwd()
       }
-      const ensure = (agent) => ensureIndex(state, dirFor(agent), config)
+      /** 读仓库级配置（locira/config.json），按 mtime 缓存。 */
+      const repoConfigFor = async (root) => {
+        const file = path.join(root, 'locira', 'config.json')
+        let mtimeMs = 0
+        try { mtimeMs = (await fsp.stat(file)).mtimeMs } catch { mtimeMs = 0 }
+        const cached = state.repoConfigs.get(root)
+        if (cached && cached.mtimeMs === mtimeMs) return cached.config
+        const cfg = await loadRepoConfig(root, path.join(root, config.indexDir)).catch(() => ({ mode: 'write' }))
+        state.repoConfigs.set(root, { config: cfg, mtimeMs })
+        return cfg
+      }
+      /** 按 agent 计算的生效配置（仓库配置优先于宿主默认）。 */
+      const cfgFor = async (agent) => {
+        const root = rootFor(agent)
+        const repo = await repoConfigFor(root)
+        return {
+          root,
+          indexDir: path.resolve(root, repo.indexDir || config.indexDir),
+          assist: repo.assist || config.assist,
+          guardEnabled: repo.guardEnabled ?? config.guard.enabled,
+          guardMode: repo.guardMode || config.guard.mode,
+        }
+      }
+      const ensure = async (agent) => {
+        const cfg = await cfgFor(agent)
+        return { ...(await ensureIndex(state, cfg.indexDir, config)), cfg }
+      }
 
       // 命令始终注册：即便禁用，也要能告诉用户"已禁用"以及怎么恢复。
       ctx.commands.register({
         name: 'locira',
         description: '仓库记忆：查看/检索/影响分析/检查/刷新（中文子命令）',
-        handler: (inv) => handleCommand(inv, state, config, ensure, dirFor),
+        handler: (inv) => handleCommand(inv, state, config, ensure, cfgFor),
       })
 
       // 注意：cordis 的 apply 不得返回非 disposer 值（会被当成 effect 报 Invalid effect）。
@@ -62,11 +91,12 @@ export function createRuntime({ defineTool, createUserMessage }) {
       // C1：唯一的前缀层注入，静态文案，只注册一次。
       ctx.systemPrompt.section({ name: 'locira', order: 60, text: C1_TEXT })
 
-      // C5：预编辑守卫（只对 approved+E；deny 直接抛错，warn/block 进 post-execute）
-      if (config.guard.enabled) {
+      // C5：预编辑守卫（只对 approved+E；按 agent 的仓库配置决定开关与模式）
+      {
         ctx.on('fs/edit-intent', async (target, actor, next) => {
           try {
             const loaded = await ensure(actor && actor.agent)
+            if (!loaded.cfg.guardEnabled) return next()
             if (loaded.error) return next()
             const args = actor && actor.args ? actor.args : {}
             const abs = target && (target.displayPath || target.path) ? String(target.displayPath || target.path) : ''
@@ -74,8 +104,8 @@ export function createRuntime({ defineTool, createUserMessage }) {
             const added = String(args.new_string || '')
             const violation = checkEdit({ rules: loaded.invariants?.rules || [], filePath: rel, addedText: added })
             if (!violation) return next()
-            if (config.guard.mode === 'deny') throw new Error(guardMessage(violation))
-            state.session.pendingGuard.push({ mode: config.guard.mode, violation })
+            if (loaded.cfg.guardMode === 'deny') throw new Error(guardMessage(violation))
+            state.session.pendingGuard.push({ mode: loaded.cfg.guardMode, violation })
             return next()
           } catch (err) {
             if (err && /违反约束/.test(String(err.message))) throw err
@@ -85,47 +115,49 @@ export function createRuntime({ defineTool, createUserMessage }) {
       }
 
       // C2：inline-b1，每 turn 首步（step===1）注入 V0（≤240 token；hash 去重 + 每 3 turn 重注）
-      if (config.assist === 'inline-b1') {
+      {
         ctx.on('agent/pre-step', async (payload, next) => {
           const decision = await next()
           if (!decision || decision.kind === 'reject') return decision
           if (payload && payload.step === 1) state.session.turns = (state.session.turns || 0) + 1
           const loaded = await ensure(payload && payload.agent)
-          if (loaded.error) return decision
+          if (loaded.error || loaded.cfg.assist !== 'inline-b1') return decision
           const v0 = capToTokens(renderV0({ modules: loaded.modules || [], rules: loaded.invariants?.rules || [] }), 240)
           const h = renderDigest(v0)
-          const lastTurn = state.session.v0Turn ?? -99
-          const changed = h !== state.session.v0Hash
+          const vkey = loaded.dir + '#v0'
+          const lastTurn = state.session['v0Turn:' + vkey] ?? -99
+          const changed = h !== state.session['v0Hash:' + vkey]
           const stale = (state.session.turns || 0) - lastTurn >= 3
           if (!changed && !stale) return decision
-          state.session.v0Hash = h
-          state.session.v0Turn = state.session.turns || 0
+          state.session['v0Hash:' + vkey] = h
+          state.session['v0Turn:' + vkey] = state.session.turns || 0
           return { ...decision, messages: [...(decision.messages || []), makeUserMessage('[locira] 模块概览（V0，自动；来自 .locira/modules.json）\n' + v0)] }
         })
       }
 
       // C4：契约/索引变更提醒（每个索引目录各自一条基线；只 append 一次）
-      if (config.assist !== 'tool') {
+      {
         ctx.on('agent/pre-step', async (payload, next) => {
           const decision = await next()
-          const dir = dirFor(payload && payload.agent)
-          const notice = await detectChange(state, dir)
+          const cfg = await cfgFor(payload && payload.agent)
+          if (cfg.assist === 'tool') return decision
+          const notice = await detectChange(state, cfg.indexDir)
           if (!notice) return decision
           return { ...decision, messages: [...(decision.messages || []), makeUserMessage(notice)] }
         })
       }
 
       // C3：读/编辑后被读文件的模块 V1（追加通道，hash 去重，≤200 token）+ 一次性引导 + C5 后置
-      if (config.assist !== 'tool' || config.inject.nudgeOncePerSession) {
+      {
         ctx.on('tools/post-execute', async (exec, _result, next) => {
           const decision = await next()
           if (!config.enabled) return decision
           const extras = []
           const loaded = await ensure(exec && exec.agent)
           if (loaded.error) return decision
-          // 一次性引导（每个索引目录一次）
-          if (!state.session.nudged && config.inject.nudgeOncePerSession) {
-            state.session.nudged = true
+          // 一次性引导（每个仓库根一次）
+          if (config.inject.nudgeOncePerSession && !state.nudgedRoots.has(loaded.cfg.root)) {
+            state.nudgedRoots.add(loaded.cfg.root)
             extras.push(makeUserMessage('[locira] 本仓有仓库记忆：可用 locira_find 定位（清单 ≈1KB），locira_status 看索引状态；规则见 .locira/invariants.json。'))
           }
           // C5 后置：warn 追加提醒 / block 标失败并给纠正反馈
@@ -139,7 +171,7 @@ export function createRuntime({ defineTool, createUserMessage }) {
           }
           // 读后注入 V1
           const touched = touchedPath(exec)
-          if (config.assist !== 'tool' && touched && loaded.modules) {
+          if (loaded.cfg.assist !== 'tool' && touched && loaded.modules) {
             const entry = loaded.index.files.find((f) => f.path === touched)
             if (entry && !entry.module) entry.module = String(entry.path).split('/')[0] || 'root'
             if (entry) {
@@ -318,7 +350,7 @@ const SUBCOMMAND_ALIASES = {
   check: 'check', refresh: 'refresh', config: 'config', help: 'help',
 }
 
-async function handleCommand(inv, state, config, ensure, dirFor) {
+async function handleCommand(inv, state, config, ensure, cfgFor) {
   const raw = String(inv.rawInput || '').trim()
   const [first, ...rest] = raw.split(/\s+/)
   const sub = SUBCOMMAND_ALIASES[first] || (first ? 'unknown' : 'help')
@@ -392,15 +424,17 @@ async function handleCommand(inv, state, config, ensure, dirFor) {
     }
     case 'refresh':
       return { kind: 'success', text: '索引刷新请在终端跑：locira refresh（插件不自动写盘）' }
-    case 'config':
+    case 'config': {
+      const cfg = await cfgFor(agent)
       return { kind: 'success', text: [
-        'locira 配置（仓库级：locira/config.json；也可在设置页改）',
+        'locira 配置（仓库级 locira/config.json 优先，其次宿主配置）',
         '- 启用: ' + config.enabled,
-        '- 注入模式: ' + config.assist,
+        '- 注入模式: ' + cfg.assist,
         '- 自动刷新: ' + config.autoRefresh,
-        '- 拦截: ' + config.guard.enabled + '（' + config.guard.mode + '）',
-        '- 索引目录: ' + dirFor(agent),
+        '- 拦截: ' + cfg.guardEnabled + '（' + cfg.guardMode + '）',
+        '- 索引目录: ' + cfg.indexDir,
       ].join('\n') }
+    }
     case 'unknown':
       return { kind: 'success', text: '未知子命令。可用：/locira 看｜影响｜检查｜刷新｜状态｜设置｜帮助' }
     default:

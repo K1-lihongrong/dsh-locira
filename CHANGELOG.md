@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0 — 2026-12-10（仓库配置被插件遵守）
+
+- 插件按 agent 的仓库根读取 `locira/config.json`（mtime 缓存）：`indexDir`、`assist`、`guard.enabled/mode` 均按仓库生效；宿主 Config 作为默认。
+- C2/C3/C4/C5 监听器改为始终注册、在回调里按「按 agent 生效配置」门控（仓库可开启 inline/guard，无需改宿主配置）。
+- V0 hash/基线、引导、C4 基线均按目录/根隔离，多仓库互不影响。
+- 测试：96 项通过（新增按仓库 assist 覆盖、按仓库 indexDir 生效）。
+- 真实装载复验：无激活告警。
+
 ## 0.23.0 — 2026-12-10（真宿主正确性：按会话工作目录解析索引）
 
 - 运行时改为用 `ctx.workingDirectory.get(agent.session)` 解析每个会话的索引目录（此前按进程 cwd，真实宿主里可能找错仓库）。

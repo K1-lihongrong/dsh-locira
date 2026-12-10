@@ -128,9 +128,13 @@ test('inline-b1: reject decisions are left untouched; tool mode registers no pre
 
   const r2 = makeCtx()
   runtime.apply(r2.ctx, { indexDir: FIXTURE, assist: 'tool' })
-  // tool 模式只有缓存观察器（1 个），inline-b1 才多一个 C2 注入器
-  assert.equal((r2.listeners['agent/pre-step'] || []).length, 1)
+  // tool 模式也注册监听器（按仓库配置可启用），但不会注入
+  assert.equal((r2.listeners['agent/pre-step'] || []).length, 3)
+  const h2 = r2.listeners['agent/pre-step']
+  let d2 = { kind: 'proceed', messages: [] }
+  for (const fn of h2) d2 = await fn({ step: 1 }, async () => d2)
+  assert.equal((d2.messages || []).length, 0, 'tool 模式不得注入 V0')
   const r3 = makeCtx()
   runtime.apply(r3.ctx, { indexDir: FIXTURE, assist: 'inline-b1' })
-  assert.equal(r3.listeners['agent/pre-step'].length, 3) // 观察器 + C2 + C4
+  assert.equal(r3.listeners['agent/pre-step'].length, 3)
 })
