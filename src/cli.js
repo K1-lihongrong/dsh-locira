@@ -9,7 +9,7 @@ import { loadInvariantsFile, evaluateDependencyRules, summarize } from './engine
 import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from './engine/impact.js'
 import { loadLedger, historyOf, historyWithArchive, foldLedger, saveLedger, serializeLedger, effectiveRows } from './engine/ledger.js'
 import { buildProgress } from './engine/progress.js'
-import { loadRulesFile, listRules, approveRule, saveRulesFile, scaffoldFiles } from './engine/rules.js'
+import { loadRulesFile, listRules, approveRule, createRule, removeRule, upsertRule, saveRulesFile, scaffoldFiles } from './engine/rules.js'
 import { runDoctor } from './engine/doctor.js'
 import { ejectArtifacts } from './engine/eject.js'
 import { loadRepoConfig, setRepoConfig, isReadOnly, isWriteCommand } from './engine/config-file.js'
@@ -34,6 +34,8 @@ const HELP = [
   '  locira config [get <键> | set <键> <值>]          仓库配置（mode/indexDir/assist/guard）',
   '  locira rules [--json]                            列出约束规则（状态/是否可硬拦）',
   '  locira rules approve <id> --by <你的名字>         审批规则（必须由人执行，Agent 不能批准）',
+  '  locira rules add --id <id> --kind <kind> --from <glob> [--to <glob>]  新建 draft 规则（不能自批）',
+  '  locira rules rm <id>                             删除规则',
   '  locira scaffold                                  生成 invariants.json / decisions.md 模板（不覆盖）',
   '  locira progress [--write]                        生成一页交接（投影层；--write 写 .locira/progress.md）',
   '  locira show <路径> [--history]                     查看记录与历史（折叠后指向归档）',
@@ -60,6 +62,13 @@ function parseArgs(argv) {
     if (a === '--history') { opts.history = true; continue }
     if (a === '--keep') { opts.keep = Number(argv[++i]); continue }
     if (a === '--by') { opts.by = argv[++i]; continue }
+    if (a === '--from') { (opts.from ||= []).push(argv[++i]); continue }
+    if (a === '--to') { (opts.to ||= []).push(argv[++i]); continue }
+    if (a === '--kind') { opts.kind = argv[++i]; continue }
+    if (a === '--rule-id') { opts.ruleId = argv[++i]; continue }
+    if (a === '--conf') { opts.conf = argv[++i]; continue }
+    if (a === '--severity') { opts.severity = argv[++i]; continue }
+    if (a === '--reason') { opts.reason = argv[++i]; continue }
     if (a === '--yes') { opts.yes = true; continue }
     if (a === '--read-only') { opts.readOnly = true; continue }
     if (a === '--no-skill') { opts.noSkill = true; continue }
@@ -225,6 +234,32 @@ export async function main(argv) {
     if (cmd === 'rules') {
       const loadedRules = await loadRulesFile(indexDir)
       const sub = pos[1]
+      if (sub === 'add') {
+        const rid = pos[2] || opts.ruleId
+        try {
+          const rule = createRule({ id: rid, kind: opts.kind, from: opts.from || [], to: opts.to || [], conf: opts.conf, severity: opts.severity, reason: opts.reason })
+          const next = upsertRule(loadedRules.rules, rule)
+          await saveRulesFile(indexDir, next, loadedRules.version || 1)
+          console.log(JSON.stringify({ ok: true, rule: listRules([rule])[0], status: 'draft', note: '已写入 draft；要可硬拦需人工 locira rules approve --by <名字>' }, null, 2))
+          return 0
+        } catch (err) {
+          console.error('新建规则失败：' + err.message)
+          return 2
+        }
+      }
+      if (sub === 'rm' || sub === 'remove') {
+        const rid = pos[2]
+        if (!rid) { console.error('用法：locira rules rm <id>'); return 2 }
+        try {
+          const next = removeRule(loadedRules.rules, rid)
+          await saveRulesFile(indexDir, next, loadedRules.version || 1)
+          console.log(JSON.stringify({ ok: true, removed: rid, remaining: next.length }, null, 2))
+          return 0
+        } catch (err) {
+          console.error('删除失败：' + err.message)
+          return 2
+        }
+      }
       if (sub === 'approve') {
         const id = pos[2]
         if (!id) { console.error('用法：locira rules approve <id> --by <你的名字>'); return 2 }

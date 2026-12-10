@@ -23,8 +23,10 @@ dsh plugin --profile locira-dev add "link:<你的 dsh-Locira 路径>"
 ```powershell
 cd <你的仓库>
 locira scaffold                       # 生成 .locira/invariants.json + decisions.md 模板
-#   编辑 invariants.json：写真实约束；把示例规则改成你的 from/to
-locira rules approve <规则id> --by 你的名字   # 审批（Agent 不能批准）
+# 写一条新规则（draft，不能被 Agent 自批）：
+locira rules add inv_auth_no_pay --kind forbidden_dependency \
+  --from "src/auth/**" --to "src/pay/**" --conf E --severity error --reason "权限边界"
+locira rules approve inv_auth_no_pay --by 你的名字   # 审批（必须由人）
 locira init                           # 建索引 + context.md/progress.md/README.locira.md + 项目级 Skill
 ```
 

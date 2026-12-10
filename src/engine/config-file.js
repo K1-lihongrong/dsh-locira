@@ -79,7 +79,7 @@ export function isWriteCommand(cmd, pos = [], opts = {}) {
   if (cmd === 'config' && pos[1] === 'set' && pos[2] === 'mode' && pos[3] === 'write') return false
   if (cmd === 'config' && pos[1] === 'set') return true
   if (['init', 'refresh', 'compact', 'scaffold', 'eject', 'ci'].includes(cmd)) return true
-  if (cmd === 'rules' && pos[1] === 'approve') return true
+  if (cmd === 'rules' && ['approve', 'add', 'rm', 'remove'].includes(pos[1])) return true
   if (cmd === 'progress' && (opts.write || pos.includes('--write'))) return true
   return false
 }

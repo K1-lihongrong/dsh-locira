@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { approveRule, listRules, upsertRule, scaffoldFiles } from '../src/engine/rules.js'
+import { approveRule, listRules, upsertRule, createRule, removeRule, scaffoldFiles } from '../src/engine/rules.js'
 import { README_TEXT } from '../src/engine/readme.js'
 
 const draft = { id: 'inv_x', kind: 'forbidden_dependency', from: ['a/**'], to: ['b/**'], severity: 'warn', conf: 'I', status: 'draft', verified_by: '', reason: '边界' }
@@ -47,4 +47,21 @@ test('README text is static and mentions key artifacts', () => {
     assert.ok(README_TEXT.includes(k), 'missing ' + k)
   }
   assert.ok(!/\d{4}-\d{2}-\d{2}T/.test(README_TEXT))
+})
+
+test('createRule validates and always writes draft', () => {
+  const r = createRule({ id: 'inv_new', kind: 'forbidden_dependency', from: ['src/a/**'], to: ['src/b/**'], conf: 'E', severity: 'error' })
+  assert.equal(r.status, 'draft')
+  assert.equal(r.verified_by, '')
+  assert.equal(r.conf, 'E')
+  assert.throws(() => createRule({ id: 'x', kind: 'nope', from: ['a'], to: ['b'] }), /非法 --kind/)
+  assert.throws(() => createRule({ id: 'x', kind: 'forbidden_dependency', from: [], to: ['b'] }), /缺少 --from/)
+  assert.throws(() => createRule({ id: 'x', kind: 'forbidden_dependency', from: ['a'] }), /缺少 --to/)
+  assert.throws(() => createRule({ kind: 'forbidden_dependency', from: ['a'], to: ['b'] }), /缺少 --id/)
+})
+
+test('removeRule removes by id or throws', () => {
+  const rules = [createRule({ id: 'a', kind: 'forbidden_dependency', from: ['x'], to: ['y'] })]
+  assert.equal(removeRule(rules, 'a').length, 0)
+  assert.throws(() => removeRule(rules, 'nope'), /找不到规则/)
 })

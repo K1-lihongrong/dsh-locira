@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0 — 2026-12-10（规则可写：rules add / rm）
+
+- `locira rules add --id <id> --kind <kind> --from <glob> --to <glob> [--conf] [--severity] [--reason]`：校验后写入 **draft**（强制，不能自批）。
+- `locira rules rm <id>`：删除规则；两者均受只读模式约束。
+- 修复：`saveRulesFile` 自动创建目录（此前首次 add 会 ENOENT）。
+- 测试：100 项通过（新增参数校验、强制 draft、add/approve/rm 全流程、只读拒绝）。
+- 实测：draft → 人工 approve → init → `check --gate` 退出码 1（1 条可硬拦违规）→ rm 清空。
+
 ## 0.24.0 — 2026-12-10（仓库配置被插件遵守）
 
 - 插件按 agent 的仓库根读取 `locira/config.json`（mtime 缓存）：`indexDir`、`assist`、`guard.enabled/mode` 均按仓库生效；宿主 Config 作为默认。

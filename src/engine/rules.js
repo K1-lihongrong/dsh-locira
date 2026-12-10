@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { parseInvariants, isEnforceable } from './invariants.js'
+import { parseInvariants, isEnforceable, RULE_KINDS, CONF_LEVELS, SEVERITIES } from './invariants.js'
 
 export async function loadRulesFile(indexDir) {
   const p = path.join(indexDir, 'invariants.json')
@@ -22,6 +22,40 @@ export function listRules(rules) {
       enforceable: isEnforceable(r), from: r.from, to: r.to,
       verified_by: r.verified_by || '', reason: r.reason || '',
     }))
+}
+
+/** 新建规则：强制 draft（不能自批），做最小校验。 */
+export function createRule({ id, kind, from = [], to = [], conf = 'I', severity = 'warn', reason = '' } = {}) {
+  const errors = []
+  const rid = String(id || '').trim()
+  if (!rid) errors.push('缺少 --id')
+  if (!RULE_KINDS.includes(kind)) errors.push('非法 --kind（可用：' + RULE_KINDS.join(', ') + '）')
+  if (!Array.isArray(from) || from.length === 0) errors.push('缺少 --from <glob>（可重复）')
+  if ((kind === 'forbidden_dependency' || kind === 'layer_direction') && (!Array.isArray(to) || to.length === 0)) errors.push('缺少 --to <glob>（可重复）')
+  if (conf && !CONF_LEVELS.includes(conf)) errors.push('非法 --conf（可用：' + CONF_LEVELS.join(', ') + '）')
+  if (severity && !SEVERITIES.includes(severity)) errors.push('非法 --severity（可用：' + SEVERITIES.join(', ') + '）')
+  if (errors.length) throw new Error(errors.join('；'))
+  return {
+    id: rid,
+    kind,
+    from: from.slice(),
+    to: to.slice(),
+    severity,
+    conf,
+    status: 'draft', // 只能由 rules approve --by <人> 变 approved
+    verified_by: '',
+    approved_at: '',
+    origin: null,
+    supersedes: [],
+    exempt: [],
+    reason: String(reason || ''),
+  }
+}
+
+export function removeRule(rules, id) {
+  const next = (rules || []).filter((x) => x.id !== id)
+  if (next.length === (rules || []).length) throw new Error('找不到规则：' + id)
+  return next
 }
 
 export function upsertRule(rules, rule) {
@@ -50,6 +84,7 @@ export function approveRule(rules, id, { by, at } = {}) {
 export async function saveRulesFile(indexDir, rules, version = 1) {
   const body = { version, rules: [...rules].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) }
   const p = path.join(indexDir, 'invariants.json')
+  await fsp.mkdir(path.dirname(p), { recursive: true })
   await fsp.writeFile(p, JSON.stringify(body, null, 2) + '\n', 'utf8')
   return p
 }
