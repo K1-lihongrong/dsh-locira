@@ -17,7 +17,8 @@
 
 ## 工程约定
 
-- ESM + `node --test`；**零运行时依赖**（不引第三方库，除非有 ADR 讨论）。
+- ESM + `node --test`；**允许 `@deepseek-ai/*` 宿主包作为 peerDependencies**（DSH 插件标准，见 ADR-0003），**不引第三方运行时库**。
+- 纯逻辑放 `src/engine/`、`src/config.js`，宿主依赖只出现在 `src/index.js`，保证单测不需要装 DSH。
 - 产物必须是纯文本（JSONL/JSON/MD/HTML），可 diff、可 grep、不装插件可读。
 - 语义层只由模型写；机器只做校验、锚定、渲染、检索。
 - 任何新增机制先问：**它会不会改变被注入的字节？** 会就要给出稳定化方案。

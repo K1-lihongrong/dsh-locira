@@ -1,0 +1,73 @@
+/** Locira CLI：与插件共享引擎，供 CI / headless / 不装插件的人使用。 */
+import fsp from 'node:fs/promises'
+import path from 'node:path'
+import { loadIndex, find, renderPlan, digest } from './engine/search.js'
+import { DEFAULTS, normalizeConfig } from './config.js'
+import { C1_TEXT, C1_HASH } from './runtime/create.js'
+
+const HELP = [
+  'locira —— 仓库记忆 CLI',
+  '用法：',
+  '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
+  '  locira status [--index <目录>]                   索引状态',
+  '  locira digest                                    输出 C1 文案与哈希（缓存断言用）',
+  '  locira help',
+].join('\n')
+
+function parseArgs(argv) {
+  const opts = { index: DEFAULTS.indexDir, top: 5 }
+  const pos = []
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (a === '--index') { opts.index = argv[++i]; continue }
+    if (a === '--top') { opts.top = Number(argv[++i]); continue }
+    if (a.startsWith('--')) continue
+    pos.push(a)
+  }
+  return { opts, pos }
+}
+
+export async function main(argv) {
+  const { opts, pos } = parseArgs(argv)
+  const cmd = pos[0] || 'help'
+  const indexDir = path.resolve(opts.index)
+  try {
+    if (cmd === 'help' || cmd === '--help' || cmd === '-h') { console.log(HELP); return 0 }
+    if (cmd === 'digest') {
+      console.log(JSON.stringify({ c1: C1_TEXT, hash: C1_HASH, static: !/\d{4}-\d{2}-\d{2}/.test(C1_TEXT) }, null, 2))
+      return 0
+    }
+    if (cmd === 'find') {
+      const query = pos.slice(1).join(' ').trim()
+      if (!query) { console.error('缺少查询。用法：locira find <问题>'); return 2 }
+      const idx = await loadIndex(indexDir)
+      const res = find(idx, query, { top: opts.top, budgetTokens: 300 })
+      console.log(renderPlan(res))
+      return 0
+    }
+    if (cmd === 'status') {
+      const idx = await loadIndex(indexDir)
+      const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
+      console.log(JSON.stringify({
+        indexDir,
+        files: idx.n,
+        indexBytes: meta.indexBytes ?? null,
+        buildMs: meta.buildMs ?? null,
+        descriptorVersion: meta.descriptorVersion ?? null,
+        c1Hash: C1_HASH,
+      }, null, 2))
+      return 0
+    }
+    console.error('未知命令：' + cmd + '\n' + HELP)
+    return 2
+  } catch (err) {
+    console.error('[locira] ' + (err && err.message ? err.message : String(err)))
+    return 1
+  }
+}
+
+async function readJson(p) {
+  return JSON.parse(await fsp.readFile(p, 'utf8'))
+}
+
+export { normalizeConfig }

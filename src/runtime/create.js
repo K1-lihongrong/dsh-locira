@@ -1,0 +1,195 @@
+/**
+ * Locira 运行时：纯工厂，宿主依赖（defineTool）由入口注入，便于单测。
+ * 缓存契约：C1 只注册一次、内容是静态常量，同会话不改字节。
+ */
+import path from 'node:path'
+import { normalizeConfig } from '../config.js'
+import { loadIndex, find, renderPlan, digest } from '../engine/search.js'
+
+/** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
+export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
+export const C1_HASH = digest(C1_TEXT)
+
+const TOOL_NAMES = ['locira_find', 'locira_status']
+
+export function createRuntime({ defineTool }) {
+  return {
+    name: 'locira',
+    inject: ['tools', 'systemPrompt', 'commands'],
+    apply(ctx, rawConfig) {
+      const config = normalizeConfig(rawConfig)
+      const state = {
+        config,
+        promptHash: C1_HASH,
+        promptChangeCount: 0,
+        preSteps: 0,
+        index: null,
+        indexError: null,
+        loadPromise: null,
+      }
+
+      // 命令始终注册：即便禁用，也要能告诉用户"已禁用"以及怎么恢复。
+      ctx.commands.register({
+        name: 'locira',
+        description: '仓库记忆：查看/检索/影响分析/检查/刷新（中文子命令）',
+        handler: (inv) => handleCommand(inv, state, config),
+      })
+
+      if (!config.enabled) {
+        return { disabled: true, ...TOOL_NAMES.reduce((a, n) => ((a[n] = false), a), {}) }
+      }
+
+      // C1：唯一的前缀层注入，静态文案，只注册一次。
+      ctx.systemPrompt.section({ name: 'locira', order: 60, text: C1_TEXT })
+
+      // 只观察、不注入：用于缓存可观测性（promptHash / promptChangeCount）。
+      if (typeof ctx.on === 'function') {
+        ctx.on('agent/pre-step', async (_payload, next) => {
+          state.preSteps++
+          const h = digest(C1_TEXT)
+          if (h !== state.promptHash) {
+            state.promptHash = h
+            state.promptChangeCount++
+          }
+          return typeof next === 'function' ? next() : undefined
+        })
+      }
+
+      ctx.tools.register(defineTool({
+        name: 'locira_find',
+        description: '仓库记忆检索：用自然语言找位置。返回候选文件与行区间（比 grep + 读整文件省上下文）；知道确切标识符时直接用 grep。',
+        parameters: {
+          query: { type: 'string', required: true, description: '自然语言问题，例如「登录超时在哪实现」' },
+          top: { type: 'number', description: '候选数量（默认 5）' },
+        },
+        output: {
+          schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              text: { type: 'string', required: true },
+              tokens: { type: 'integer', required: true },
+            },
+          },
+          render: (_args, value) => [{ type: 'text', text: value.text }],
+        },
+        async execute(args) {
+          const loaded = await ensureIndex(state, config)
+          if (loaded.error) return { text: loaded.error, tokens: 0 }
+          const res = find(loaded.index, String(args.query || ''), {
+            top: typeof args.top === 'number' ? args.top : 5,
+            budgetTokens: config.budget.listTokens,
+          })
+          return { text: renderPlan(res), tokens: res.tokens }
+        },
+      }))
+
+      ctx.tools.register(defineTool({
+        name: 'locira_status',
+        description: '报告 Locira 自身状态：是否启用、索引是否可读、缓存指标（promptHash / promptChangeCount）。',
+        parameters: {},
+        output: {
+          schema: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              text: { type: 'string', required: true },
+              promptChangeCount: { type: 'integer', required: true },
+            },
+          },
+          render: (_args, value) => [{ type: 'text', text: value.text }],
+        },
+        async execute() {
+          const loaded = await ensureIndex(state, config)
+          const lines = [
+            'locira 状态',
+            '- 启用: 是',
+            `- 注入模式: ${config.assist}`,
+            `- 索引: ${loaded.error ? '不可用（' + loaded.error + '）' : loaded.index.n + ' 个文件（' + path.resolve(config.indexDir) + '）'}`,
+            `- 缓存: promptHash=${state.promptHash} promptChangeCount=${state.promptChangeCount} preSteps=${state.preSteps}`,
+          ]
+          return { text: lines.join('\n'), promptChangeCount: state.promptChangeCount }
+        },
+      }))
+
+      return { disabled: false, promptHash: C1_HASH }
+    },
+  }
+}
+
+async function ensureIndex(state, config) {
+  if (state.index) return { index: state.index }
+  if (state.indexError) return { error: state.indexError }
+  if (!state.loadPromise) {
+    state.loadPromise = loadIndex(path.resolve(config.indexDir))
+      .then((idx) => { state.index = idx; return { index: idx } })
+      .catch((err) => { state.indexError = err && err.message ? err.message : String(err); return { error: state.indexError } })
+  }
+  return state.loadPromise
+}
+
+const SUBCOMMAND_ALIASES = {
+  状态: 'status', 查看: 'show', 看: 'show', 检索: 'find', 找: 'find',
+  影响: 'impact', 检查: 'check', 刷新: 'refresh', 设置: 'config', 帮助: 'help',
+  status: 'status', show: 'show', find: 'find', impact: 'impact',
+  check: 'check', refresh: 'refresh', config: 'config', help: 'help',
+}
+
+async function handleCommand(inv, state, config) {
+  const raw = String(inv.rawInput || '').trim()
+  const [first, ...rest] = raw.split(/\s+/)
+  const sub = SUBCOMMAND_ALIASES[first] || (first ? 'unknown' : 'help')
+  const arg = rest.join(' ').trim()
+  if (!config.enabled && sub !== 'status' && sub !== 'help') {
+    return { kind: 'success', text: 'locira 已禁用。恢复：/locira 设置 启用 是，或设置页打开「启用」。' }
+  }
+  switch (sub) {
+    case 'status': {
+      const loaded = await ensureIndex(state, config)
+      return { kind: 'success', text: [
+        'locira 状态',
+        `- 启用: ${config.enabled ? '是' : '否'}`,
+        `- 注入模式: ${config.assist}`,
+        `- 索引: ${loaded.error ? '不可用（' + loaded.error + '）' : loaded.index.n + ' 个文件'}`,
+        `- 缓存: promptHash=${state.promptHash} promptChangeCount=${state.promptChangeCount}`,
+      ].join('\n') }
+    }
+    case 'find': {
+      if (!arg) return { kind: 'success', text: '用法：/locira 找 <自然语言问题>' }
+      const loaded = await ensureIndex(state, config)
+      if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }
+      const res = find(loaded.index, arg, { top: 5, budgetTokens: config.budget.listTokens })
+      return { kind: 'success', text: renderPlan(res) }
+    }
+    case 'show':
+      return { kind: 'success', text: '还没实现（M1）：/locira 看 <模块>' }
+    case 'impact':
+      return { kind: 'success', text: '还没实现（M2）：/locira 影响 <路径>' }
+    case 'check':
+      return { kind: 'success', text: '还没实现（M1）：/locira 检查' }
+    case 'refresh':
+      return { kind: 'success', text: '还没实现（M1）：/locira 刷新' }
+    case 'config':
+      return { kind: 'success', text: [
+        'locira 配置（可在设置页或 locira/config.json 修改）',
+        `- 启用: ${config.enabled}`,
+        `- 注入模式: ${config.assist}`,
+        `- 自动刷新: ${config.autoRefresh}`,
+        `- 拦截: ${config.guard.enabled}（${config.guard.mode}）`,
+      ].join('\n') }
+    case 'unknown':
+      return { kind: 'success', text: '未知子命令。可用：/locira 看｜影响｜检查｜刷新｜状态｜设置｜帮助' }
+    default:
+      return { kind: 'success', text: [
+        'locira —— 仓库记忆',
+        '用法：',
+        '  /locira 找 <问题>      检索（也可以直接说"检查一下仓库记忆"）',
+        '  /locira 看 <模块>       查看模块记录（M1）',
+        '  /locira 影响 <路径>     影响分析（M2）',
+        '  /locira 检查            校验索引与约束（M1）',
+        '  /locira 刷新            增量刷新（M1）',
+        '  /locira 状态            索引与缓存状态',
+        '  /locira 设置            查看配置',
+      ].join('\n') }
+  }
+}

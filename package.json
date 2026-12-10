@@ -33,7 +33,12 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/index.js"
+    "start": "node bin/locira.js",
+    "check": "node --check src/index.js && node --check src/cli.js && node --check src/runtime/create.js && node --check src/engine/search.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "^0.2.2-rc.5",
+    "@deepseek-ai/schemastery": "^3.19.0"
+  }
 }

@@ -1,0 +1,11 @@
+{
+  "modules": [
+    {
+      "id": "src",
+      "files": 3
+    }
+  ],
+  "meta": {
+    "moduleCount": 1
+  }
+}

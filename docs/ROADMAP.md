@@ -10,4 +10,5 @@
 ## 当前状态
 
 - ✅ 设计定稿（`docs/DESIGN-v3.md`）
-- ⬜ M0 未开工
+- 🟡 M0 进行中：C1 静态 + `locira_find`/`locira_status` + `/locira` 中文子命令 + CLI + 13 项单测（含 `promptChangeCount == 0`）
+- ⬜ M0 剩余：真实 DSH profile 装载 + `prompt-stability` 端到端自检
