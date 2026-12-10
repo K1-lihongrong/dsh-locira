@@ -9,6 +9,8 @@ import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderIm
 import { loadLedger, historyOf, foldLedger, saveLedger, serializeLedger, effectiveRows } from './engine/ledger.js'
 import { buildProgress } from './engine/progress.js'
 import { loadRulesFile, listRules, approveRule, saveRulesFile, scaffoldFiles } from './engine/rules.js'
+import { runDoctor } from './engine/doctor.js'
+import { ejectArtifacts } from './engine/eject.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -21,6 +23,8 @@ const HELP = [
   '  locira status [--index <目录>]                   索引状态',
   '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]  影响分析',
   '  locira ci                                         CI 门禁：无变化刷新零 diff + 约束校验（失败退出码 1）',
+  '  locira doctor                                    校验产物自洽（meta/digest/账本）',
+  '  locira eject [--yes]                             干净退出：默认 dry-run；--yes 先备份再删除',
   '  locira rules [--json]                            列出约束规则（状态/是否可硬拦）',
   '  locira rules approve <id> --by <你的名字>         审批规则（必须由人执行，Agent 不能批准）',
   '  locira scaffold                                  生成 invariants.json / decisions.md 模板（不覆盖）',
@@ -33,7 +37,7 @@ const HELP = [
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '' }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '', yes: false }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -48,6 +52,7 @@ function parseArgs(argv) {
     if (a === '--history') { opts.history = true; continue }
     if (a === '--keep') { opts.keep = Number(argv[++i]); continue }
     if (a === '--by') { opts.by = argv[++i]; continue }
+    if (a === '--yes') { opts.yes = true; continue }
     if (a === '--index' && argv[i + 1]) { opts.index = argv[++i]; continue }
     if (a.startsWith('--')) continue
     pos.push(a)
@@ -95,6 +100,16 @@ export async function main(argv) {
         buildMs: summary.buildMs,
       }, null, 2))
       return 0
+    }
+    if (cmd === 'doctor') {
+      const report = await runDoctor(indexDir)
+      console.log(JSON.stringify({ indexDir, ...report }, null, 2))
+      return report.ok ? 0 : 1
+    }
+    if (cmd === 'eject') {
+      const result = await ejectArtifacts({ root: opts.root, indexDir, confirm: opts.yes })
+      console.log(JSON.stringify({ indexDir, ...result, note: opts.yes ? '已删除（备份见 backup）' : 'dry-run：确认后加 --yes' }, null, 2))
+      return opts.yes ? 0 : 2
     }
     if (cmd === 'rules') {
       const loadedRules = await loadRulesFile(indexDir)

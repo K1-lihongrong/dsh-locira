@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 — 2026-12-10（退出与自检）
+
+- `src/engine/eject.js`：`locira eject` 默认 dry-run（退出码 2）；`--yes` 先目录复制备份（`.locira-backup-<时间>`）再删 `.locira/` 与 `.dsh/skills/locira/`。
+- `src/engine/doctor.js`：`locira doctor` 校验 meta 可解析、files 行数=fileCount、files/context/progress digest 匹配、README 存在、账本可解析、invariants 可解析。
+- 构建新增 `meta.filesJsonlDigest`（doctor/CI 用）。
+- 测试：58 项通过（新增 doctor 健康/篡改检测、eject dry-run/确认删除）。
+
 ## 0.9.0 — 2026-12-10（交付物：规则审批 / 脚手架 / 可读说明）
 
 - `src/engine/rules.js`：规则列出（状态/是否可硬拦）、按 id 覆盖、审批（**必须 --by 人类身份**，否则拒绝；conf 升级为 E）。

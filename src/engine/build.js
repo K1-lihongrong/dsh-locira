@@ -530,6 +530,7 @@ const fileLines = entries.map((e) => {
   return JSON.stringify(row);
 });
 const filesJsonl = fileLines.join('\n') + '\n';
+const filesJsonlDigest = crypto.createHash('sha256').update(filesJsonl, 'utf8').digest('hex').slice(0, 16);
 const filesJsonlBytes = Buffer.byteLength(filesJsonl, 'utf8');
 
 // symbols.jsonl: only tier-A declarations (text tiers keep their headings/keys out of the symbol table)
@@ -582,6 +583,7 @@ const meta = {
   commit,
   descriptorVersion,
   contextDigest: ctxRendered.digest,
+  filesJsonlDigest,
   progressDigest: progressRendered.digest,
   invariants: { file: '../invariants.json', exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },
   fileCount: entries.length,
@@ -688,6 +690,7 @@ const summary = {
     descriptorVersion,
     buildMs,
     contextDigest: ctxRendered.digest,
+    filesJsonlDigest,
     progressDigest: progressRendered.digest,
     progressTokens: progressRendered.tokens,
     incremental: incrementalStats,
