@@ -435,8 +435,8 @@ export function apply(ctx: Context, config: Config) {
 | CLI 全家桶 | `src/cli.js` | ✅ 19 个子命令 |
 | 插件 C1 / C2 / C3 / C4 / C5 | `src/runtime/create.js` + `guard.js` | ✅ 单测 + 仿真 + **真宿主 mock e2e 矩阵** |
 | C4 变更失效提醒 | `src/runtime/create.js` | ✅ inline 模式，一次一条 |
-| C5 硬拦 | `src/engine/guard.js` + `runtime` | ✅ deny/block/warn + fail-open；默认关 |
-| forge PR 评论 | `src/engine/pr-comment.js` | 🟡 生成器 ✅；投递未接线 |
+| C5 硬拦 | `src/engine/guard.js` + `runtime` | ✅ deny/block/warn + fail-open；默认关；0.31.0 起依赖解析与 `check` 共用 `importpath.js` |
+| PR 评论投递 | `src/engine/pr-comment.js` + `src/cli.js` | ✅ 生成器 + `--dry-run`/`--post`（gh CLI，已实测）；🟡 DSH forge 层未接线 |
 | 真实任务试点 | — | ⬜ |
 
 ## 12. 路线图

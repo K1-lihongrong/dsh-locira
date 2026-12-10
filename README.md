@@ -6,7 +6,6 @@
 
 给编码 Agent 的**渐进式仓库记忆**：用尽可能少的上下文，拿到当前这一步真正需要的仓库信息。
 
-> 状态：**v0.34.0（public beta）**。GitHub：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira 。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B（96.62%→96.78%）、PR 评论投递实测、npm 发布。待办：DSH forge 层接线、真实团队仓库试点。
 > 设计文档：[docs/DESIGN-v3.md](docs/DESIGN-v3.md)（含实测数据与验收标准）｜上手：[docs/QUICKSTART.md](docs/QUICKSTART.md)｜落地：[docs/ADOPTION.md](docs/ADOPTION.md)｜边界：[docs/BOUNDARIES.md](docs/BOUNDARIES.md)
 
 ## 一句话
@@ -21,7 +20,7 @@
 | 定位成本是 grep 的 2–7%，失败也只花 6–7% | 命中率显著超过 grep（最好持平） |
 | 语言通用：8 语言探针 hit@3 100%，未知语言不崩 | 跨仓库命中率一致 |
 | 索引只提交 15.1% of source tokens | 交接文档的实际收益（未验证） |
-| 缓存零破坏（设计 + 验收项，待插件验证） | 语义层提升理解（已证伪） |
+| 缓存零破坏（真宿主 mock 矩阵 + 真实 provider A/B：96.62%→96.78%） | 语义层提升理解（已证伪） |
 
 ## 发布（维护者）
 
@@ -34,7 +33,6 @@
 
 手动发布（备用）：`npm publish --access public`（需要 npm 2FA/OTP）。
 
-## 发布（维护者）
 ## 安装
 
 ```powershell

@@ -79,7 +79,9 @@ C3 引导通过 `agent/inbox/spliced` **追加**（不是改写历史）、会�
 
 ## 未完成（环境阻塞）
 
-| 项 | 阻塞 |
+> **0.32.0 已解除**：拿到 `DEEPSEEK_API_KEY` 后，`npm run e2e` 用 `scripts/e2e-real.mjs` 做了 baseline vs 装插件的 A/B（结果见本文上表：96.62% → 96.78%）。下面这张表记录的是 **M0 当时**的阻塞状态，保留作历史。
+
+| 项 | 阻塞（M0 当时） |
 |---|---|
 | 模型级端到端（真实会话里验证 C1 只出现一次、工具被调用） | 隔离 headless profile **没有 API key**：`MISSING_CREDENTIAL: llm-deepseek: no API key for provider route "deepseek-official"`。桌面账号登录态不供 CLI headless 使用。 |
 | 解决办法 | 任选其一：① 在 `locira-v3` profile 里配置 `DEEPSEEK_API_KEY`；② 用桌面 profile + `--patch` 挂载后从 GUI 驱动；③ 接受「激活级」证据，等真实使用再验。 |
