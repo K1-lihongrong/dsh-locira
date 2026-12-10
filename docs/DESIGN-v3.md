@@ -415,7 +415,7 @@ export function apply(ctx: Context, config: Config) {
 | 索引体积 | 只提交 files+modules+meta，≤20% of source tokens（实测 15.1%） | ✅ |
 | 建索引 | <60s / 1k 文件（实测 28.3s / 18.9k） | ✅ |
 | 确定性 | 同输入同输出、全量/增量逐字节一致 | ✅ |
-| 缓存 | C1 恒定、只追加、前缀链一致、预算内 | ✅ 仿真（`locira sim`）+ ✅ 真宿主 mock e2e 矩阵（C1/C2/C3/C4/C5：C1 一次、system 1 条、只追加）；🟡 真实 provider KV 命中待 API key |
+| 缓存 | C1 恒定、只追加、前缀链一致、预算内 | ✅ 仿真 + ✅ 真宿主 mock 矩阵 + ✅ **真实 provider A/B**（96.62%→96.78%，本轮实测） |
 | 注入引用率 | ≥30% | 🟡 待真实使用统计 |
 | 交接文档收益 | 新会话可继续、重复劳动减少 | ❓ pilot 被污染 |
 | 跨仓库命中 | 与 repo1 同量级 | ❓ repo2 4/20（成本一致，命中弱） |

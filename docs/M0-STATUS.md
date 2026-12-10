@@ -42,6 +42,21 @@ C3 引导通过 `agent/inbox/spliced` **追加**（不是改写历史）、会�
 
 **仍不能验证**：真实 provider 的 KV 缓存命中率（需要 `DEEPSEEK_API_KEY`，用 `npm run e2e`）。
 
+## 真实 provider 缓存 A/B（2026-12-10，已用 API key 实测）
+
+命令：`npm run e2e`（`scripts/e2e-real.mjs`）。同一临时仓库、同一 prompt（依次 read 5 个文件再总结），只差 profile 是否装插件。
+
+| 指标 | 不装 Locira（baseline） | 装 Locira（tool 模式） |
+|---|---:|---:|
+| 步骤 / read 调用 | 6 / 5 | 6 / 5 |
+| system 消息 | 1 | 1 |
+| 首步冷启动 input | 6,307 | 6,522（+215，含 C1 一行 + 工具 schema） |
+| 稳态缓存命中率（第 2 步起） | **96.62%** | **96.78%** |
+| 总 prompt token | 39,957 | 41,967（+5.0%） |
+| 注入消息 | 0 | 2（一次性引导的两种落点） |
+
+结论：**装 Locira 后缓存命中率没有下降**（96.62% → 96.78%，差异在噪声内）；system 消息仍为 1；代价是每会话约 +2k prompt token（C1 + 两个工具 schema + 一条引导），且大部分被缓存抵消。
+
 ## 缓存契约的替代证据（无凭据也能验）
 
 `locira sim`：fake-ctx 仿真多 turn 会话，验证

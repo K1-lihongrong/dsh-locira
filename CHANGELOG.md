@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.0 — 2026-12-10（真实 provider 缓存 A/B）
+
+- 新增 `scripts/e2e-real.mjs`：同一临时仓库、同一 prompt（依次 read 5 文件再总结），对比 baseline profile 与装插件 profile；从会话日志 `usage` 读 `inputTokens/cacheReadTokens`。
+- 实测（真实 DeepSeek provider）：稳态缓存命中率 **96.62% → 96.78%**（装 Locira 后不降反在噪声内略升）；system 消息均 1 条；总 prompt token +5.0%（C1 + 工具 schema + 引导，大部分被缓存抵消）。
+- 删除被取代的单会话脚本 `e2e-real-host.mjs`；`npm run e2e` 指向新脚本。
+- 文档：M0-STATUS 增加 A/B 表；BOUNDARIES A1 结案；DESIGN §11 / README 同步。
+
+
 ## 0.31.0 — 2026-12-10（交接续跑会话的产出：C5/依赖解析统一）
 
 > 本版改动由「从 docs/HANDOFF-LOCIRA-DEV.md 继续」的续跑会话完成，lead 复核后提交。
