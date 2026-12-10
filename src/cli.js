@@ -11,6 +11,7 @@ import { buildProgress } from './engine/progress.js'
 import { loadRulesFile, listRules, approveRule, saveRulesFile, scaffoldFiles } from './engine/rules.js'
 import { runDoctor } from './engine/doctor.js'
 import { ejectArtifacts } from './engine/eject.js'
+import { loadRepoConfig, isReadOnly, isWriteCommand } from './engine/config-file.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -37,13 +38,13 @@ const HELP = [
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '', yes: false }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '', yes: false, readOnly: false, noSkill: false }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--index') { opts.index = argv[++i]; continue }
     if (a === '--top') { opts.top = Number(argv[++i]); continue }
-    if (a === '--root') { opts.root = argv[++i]; continue }
+    if (a === '--root') { opts.root = argv[++i]; opts.rootGiven = true; continue }
     if (a === '--out') { opts.out = argv[++i]; continue }
     if (a === '--gate') { opts.gate = true; continue }
     if (a === '--depth') { opts.depth = Number(argv[++i]); continue }
@@ -53,6 +54,8 @@ function parseArgs(argv) {
     if (a === '--keep') { opts.keep = Number(argv[++i]); continue }
     if (a === '--by') { opts.by = argv[++i]; continue }
     if (a === '--yes') { opts.yes = true; continue }
+    if (a === '--read-only') { opts.readOnly = true; continue }
+    if (a === '--no-skill') { opts.noSkill = true; continue }
     if (a === '--index' && argv[i + 1]) { opts.index = argv[++i]; continue }
     if (a.startsWith('--')) continue
     pos.push(a)
@@ -72,16 +75,22 @@ export async function main(argv) {
   const { opts, pos } = parseArgs(argv)
   const cmd = pos[0] || 'help'
   const indexDir = path.resolve(opts.index)
+  // 未显式给 --root 时：自定义 --index 的父目录即仓库根，否则用 cwd
+  const root = opts.rootGiven ? path.resolve(opts.root) : (opts.index !== DEFAULTS.indexDir ? path.dirname(indexDir) : process.cwd())
   try {
     if (cmd === 'help' || cmd === '--help' || cmd === '-h') { console.log(HELP); return 0 }
+    const repoConfig = await loadRepoConfig(root, indexDir).catch(() => ({ mode: 'write' }))
+    if (isReadOnly(repoConfig, opts) && isWriteCommand(cmd, pos, opts)) {
+      console.error('[locira] 只读模式：拒绝写操作（' + cmd + '）。恢复：删除 locira/config.json 的 mode=read-only，或去掉 --read-only。')
+      return 3
+    }
     if (cmd === 'digest') {
       console.log(JSON.stringify({ c1: C1_TEXT, hash: C1_HASH, static: !/\d{4}-\d{2}-\d{2}/.test(C1_TEXT) }, null, 2))
       return 0
     }
     if (cmd === 'init' || cmd === 'refresh') {
-      const root = path.resolve(opts.root)
       const outDir = path.resolve(opts.out || path.join(root, DEFAULTS.indexDir))
-      const summary = await buildIndex({ repoRoot: root, outDir, incremental: cmd === 'refresh' })
+      const summary = await buildIndex({ repoRoot: root, outDir, incremental: cmd === 'refresh', writeSkill: !opts.noSkill })
       const filesHash = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))
       console.log(JSON.stringify({
         ok: true,
@@ -97,6 +106,7 @@ export async function main(argv) {
         filesJsonlDigest: filesHash,
         contextDigest: summary.contextDigest,
         incremental: summary.incremental,
+        skill: summary.skill?.[0] ?? summary.skill,
         buildMs: summary.buildMs,
       }, null, 2))
       return 0
@@ -148,7 +158,6 @@ export async function main(argv) {
       return 0
     }
     if (cmd === 'ci') {
-      const root = path.resolve(opts.root)
       const outDir = path.resolve(opts.out || path.join(root, DEFAULTS.indexDir))
       const metaBefore = await readJson(path.join(outDir, 'meta.json'))
       const filesBefore = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))

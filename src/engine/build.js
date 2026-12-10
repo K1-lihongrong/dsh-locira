@@ -18,6 +18,8 @@ import { buildProgress } from './progress.js';
 import { README_TEXT } from './readme.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PKG_ROOT = path.join(HERE, '..', '..');
+const PKG_SKILL = path.join(PKG_ROOT, 'skills', 'locira', 'SKILL.md');
 const LANGS_DIR = path.join(HERE, 'languages');
 const BUILD_INDEX_VERSION = 'v3-dsh-locira';
 
@@ -27,7 +29,7 @@ let OUT_DIR = '';
 let TEXT_TIERS = false;
 let TIER_B = false;
 
-const EXCL_DIRS = new Set(['.git', 'node_modules', 'website', 'snapshots', 'vendor', 'dist', 'build', 'out', 'coverage', '.next', '.locira', '.tmp']);
+const EXCL_DIRS = new Set(['.git', '.dsh', 'node_modules', 'website', 'snapshots', 'vendor', 'dist', 'build', 'out', 'coverage', '.next', '.locira', '.tmp']);
 const MAX_BYTES = 512 * 1024;
 const MIN_RE = /\.min\.[A-Za-z0-9]+$/i;
 // tier-B fallback only considers text-like files; binary media is never parsed
@@ -417,6 +419,7 @@ export async function buildIndex(options = {}) {
   TIER_B = options.tierB ?? (process.env.TIER_B === '1');
   const emitSymbols = options.emitSymbols ?? false;
   const quiet = options.quiet ?? true;
+  const writeSkill = options.writeSkill ?? true;
   LOG_QUIET = quiet;
   const t0 = Date.now();
 
@@ -661,6 +664,21 @@ await fsp.writeFile(path.join(OUT_DIR, 'meta.json'), serializeMeta(meta));
 await fsp.writeFile(path.join(OUT_DIR, 'context.md'), ctxRendered.text);
 await fsp.writeFile(path.join(OUT_DIR, 'progress.md'), progressRendered.text);
 await fsp.writeFile(path.join(OUT_DIR, 'README.locira.md'), README_TEXT);
+// 项目级 Skill：不覆盖用户已改过的版本
+let skillInfo = { written: false, path: path.join(REPO_ROOT, '.dsh', 'skills', 'locira', 'SKILL.md') };
+if (writeSkill) {
+  try {
+    await fsp.access(skillInfo.path).then(() => { skillInfo.exists = true }).catch(() => {});
+    if (!skillInfo.exists) {
+      const src = await fsp.readFile(PKG_SKILL, 'utf8');
+      await fsp.mkdir(path.dirname(skillInfo.path), { recursive: true });
+      await fsp.writeFile(skillInfo.path, src, 'utf8');
+      skillInfo.written = true;
+    }
+  } catch (err) {
+    skillInfo.error = err && err.message ? err.message : String(err);
+  }
+}
 // 本机增量状态（不提交；克隆后首次 refresh 走全量）
 const manifest = {
   schemaVersion: 1,
@@ -692,6 +710,7 @@ const summary = {
     contextDigest: ctxRendered.digest,
     filesJsonlDigest,
     progressDigest: progressRendered.digest,
+    skill: skillInfo,
     progressTokens: progressRendered.tokens,
     incremental: incrementalStats,
     ledger: { existed: prevLedger.exists, added: ledgerUpdate.added, deleted: ledgerUpdate.deleted, rows: ledgerUpdate.rows.length },

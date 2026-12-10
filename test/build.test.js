@@ -53,3 +53,23 @@ test('meta has no volatile fields (no generatedAt/buildMs)', async () => {
   assert.equal('generatedAt' in meta, false)
   assert.equal('buildMs' in meta, false)
 })
+
+test('init writes project skill once and never overwrites a user-edited one', async () => {
+  seed()
+  const a = await buildIndex({ repoRoot: ROOT, outDir: OUT, quiet: true })
+  const skillPath = path.join(ROOT, '.dsh', 'skills', 'locira', 'SKILL.md')
+  assert.equal(a.skill.written, true)
+  assert.ok(fs.existsSync(skillPath))
+  const original = fs.readFileSync(skillPath, 'utf8')
+  assert.ok(original.includes('locira'))
+  // 用户改过之后，重建不得覆盖
+  fs.writeFileSync(skillPath, '# 我自己改的\n')
+  const b = await buildIndex({ repoRoot: ROOT, outDir: OUT, quiet: true })
+  assert.equal(b.skill.written, false)
+  assert.equal(fs.readFileSync(skillPath, 'utf8'), '# 我自己改的\n')
+  // --no-skill 等价选项：不写
+  fs.rmSync(path.join(ROOT, '.dsh'), { recursive: true, force: true })
+  const c = await buildIndex({ repoRoot: ROOT, outDir: OUT, quiet: true, writeSkill: false })
+  assert.equal(c.skill.written, false)
+  assert.equal(fs.existsSync(skillPath), false)
+})

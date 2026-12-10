@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 — 2026-12-10（Skill 落盘 + 只读模式）
+
+- `locira init` 落盘项目级 Skill 到 `<repo>/.dsh/skills/locira/SKILL.md`（已存在不覆盖，`--no-skill` 跳过）；`.dsh` 加入索引排除目录。
+- `src/engine/config-file.js`：读取 `<root>/locira/config.json` 或 `<indexDir>/config.json`；`mode: read-only` 或 `--read-only` 时拒绝写命令（退出码 3），读命令不受影响。
+- CLI 未显式 `--root` 时由 `--index` 父目录推断仓库根（修复 rules/approve 找不到仓库配置的问题）。
+- 测试：65 项通过（新增 skill 落盘/不覆盖/--no-skill、配置归一化、只读门禁）。
+
 ## 0.11.0 — 2026-12-10（C2：每 turn 首步 V0 注入）
 
 - 契约来源：`@deepseek-ai/dsh-agent-instructions` 源码中的真实 `agent/pre-step` 用法（`({agent,messages,step,signal}, next)`，返回 `{...decision, messages}`）。
