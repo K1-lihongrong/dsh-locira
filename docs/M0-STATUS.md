@@ -18,6 +18,15 @@
 | 模型级端到端（真实会话里验证 C1 只出现一次、工具被调用） | 隔离 headless profile **没有 API key**：`MISSING_CREDENTIAL: llm-deepseek: no API key for provider route "deepseek-official"`。桌面账号登录态不供 CLI headless 使用。 |
 | 解决办法 | 任选其一：① 在 `locira-v3` profile 里配置 `DEEPSEEK_API_KEY`；② 用桌面 profile + `--patch` 挂载后从 GUI 驱动；③ 接受「激活级」证据，等真实使用再验。 |
 
+## 开发提示
+
+`file:` 依赖是**硬拷贝**，改代码后 profile 不会自动更新；开发 profile 请用 **`link:`**：
+
+```powershell
+dsh plugin --profile locira-v3 remove dsh-locira
+dsh plugin --profile locira-v3 add "link:E:/.vibe coding/dsh-Locira"
+```
+
 ## 复现
 
 ```powershell

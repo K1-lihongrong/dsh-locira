@@ -11,6 +11,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadDescriptors, scanExtensions, descriptorTier } from './descriptors.js';
 import * as engine from './parse.js';
+import { loadInvariantsFile } from './invariants.js';
+import { renderContext } from './render.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LANGS_DIR = path.join(HERE, 'languages');
@@ -424,6 +426,21 @@ for (const e of entries) if (e.pkgDoc) pkgMeta.set(e.dir, e.pkgDoc);
 const fileModule = new Map(entries.map((e) => [e.path, e.module]));
 const modules = buildModules(entries, pkgMeta, fileModule, cargoMeta);
 
+let commit = '';
+try {
+  commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+} catch {
+  commit = '';
+}
+
+// V0/V1 渲染（确定性，不含时间戳）；invariants 存在时并入
+const invariants = await loadInvariantsFile(OUT_DIR);
+const ctxRendered = renderContext({
+  meta: { repo: path.basename(REPO_ROOT), commit, descriptorVersion },
+  modules,
+  rules: invariants.rules,
+});
+
 // files.jsonl
 const fileLines = entries.map((e) => {
   const row = {
@@ -471,13 +488,6 @@ for (const lang of Object.keys(langCounts)) {
 const langTiers = { a: [...tiers.a].sort(), b: [...tiers.b].sort(), c: [...tiers.c].sort() };
 const containerLangs = ds.list.filter((d) => d.kind === 'container').map((d) => d.name).filter((n) => entries.some((e) => ds.byExt.get(e.lang)?.name === n));
 
-let commit = '';
-try {
-  commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
-} catch {
-  commit = '';
-}
-
 const repoSourceTokens = repoStats.suffixBytes / 3.5;
 const filesJsonlTokens = Math.round(filesJsonlBytes / 3.5);
 const skeletonBytes = entries.reduce((acc, e) => {
@@ -493,6 +503,8 @@ const meta = {
   repoRoot: REPO_ROOT,
   commit,
   descriptorVersion,
+  contextDigest: ctxRendered.digest,
+  invariants: { file: '../invariants.json', exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },
   fileCount: entries.length,
   symbolCount: symLines.length,
   moduleCount: modules.length,
@@ -562,6 +574,7 @@ await fsp.writeFile(path.join(OUT_DIR, 'files.jsonl'), filesJsonl);
 if (emitSymbols) await fsp.writeFile(path.join(OUT_DIR, 'symbols.jsonl'), symbolsJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'modules.json'), modulesJson);
 await fsp.writeFile(path.join(OUT_DIR, 'meta.json'), serializeMeta(meta));
+await fsp.writeFile(path.join(OUT_DIR, 'context.md'), ctxRendered.text);
 
 const summary = {
     ok: true,
@@ -579,6 +592,8 @@ const summary = {
     langTiers,
     descriptorVersion,
     buildMs,
+    contextDigest: ctxRendered.digest,
+    invariants: { exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },
     excluded,
     parseErrors: stats.parseErrors,
   };

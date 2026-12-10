@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — 2026-12-10（M1 约束层）
+
+- `src/engine/invariants.js`：规则校验 + 状态机（draft/reviewing/approved/superseded/obsolete）+ **审批权**（仅 approved+E 可硬拦）+ 依赖规则求值（相对 import 解析、glob、exempt）。
+- `src/engine/render.js`：V0/V1/context.md 确定性渲染 + digest（不含时间戳）。
+- `locira init` 现在产出 `.locira/context.md` 与 `meta.contextDigest`；`locira check [--gate]` 输出违规并支持 CI 退出码。
+- `/locira 检查` 可用（读 .locira/invariants.json 并报告违规）。
+- 测试：23 项通过（新增规则状态机、glob、依赖求值、exempt、渲染确定性）。
+
 ## 0.2.0 — 2026-12-10（M1 起步：索引构建）
 
 - 移植索引器：`src/engine/parse.js`（通用引擎，892 行，零语言名）、`descriptors.js`、`languages/*.json`（20 个描述符）、`build.js`（导出 `buildIndex()`）。

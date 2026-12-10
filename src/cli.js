@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { loadIndex, find, renderPlan, digest } from './engine/search.js'
 import { buildIndex } from './engine/build.js'
+import { loadInvariantsFile, evaluateDependencyRules, summarize } from './engine/invariants.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -13,12 +14,13 @@ const HELP = [
   '  locira refresh                                   同 init（M1 全量重建；M2 起增量）',
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
+  '  locira check [--gate]                             校验依赖约束（--gate：有 error 时退出码 1）',
   '  locira digest                                    输出 C1 文案与哈希（缓存断言用）',
   '  locira help',
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd() }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -26,6 +28,7 @@ function parseArgs(argv) {
     if (a === '--top') { opts.top = Number(argv[++i]); continue }
     if (a === '--root') { opts.root = argv[++i]; continue }
     if (a === '--out') { opts.out = argv[++i]; continue }
+    if (a === '--gate') { opts.gate = true; continue }
     if (a.startsWith('--')) continue
     pos.push(a)
   }
@@ -59,8 +62,27 @@ export async function main(argv) {
         indexBytes: summary.indexBytes,
         estIndexTokens: summary.estIndexTokens,
         filesJsonlDigest: filesHash,
+        contextDigest: summary.contextDigest,
         buildMs: summary.buildMs,
       }, null, 2))
+      return 0
+    }
+    if (cmd === 'check') {
+      const idx = await loadIndex(indexDir)
+      const inv = await loadInvariantsFile(indexDir)
+      const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules })
+      const summary = summarize({ violations, stats, rules: inv.rules })
+      const report = {
+        ...summary,
+        indexDir,
+        contextDigest: meta.contextDigest ?? null,
+        invariants: { exists: inv.exists, path: inv.path, warnings: inv.warnings },
+        violations: violations.slice(0, 20),
+      }
+      console.log(JSON.stringify(report, null, 2))
+      if (!inv.exists) console.error('[locira] 没有 invariants.json；只报告空规则（可用 /locira 规则 起草）')
+      if (opts.gate && summary.errorCount > 0) return 1
       return 0
     }
     if (cmd === 'find') {
