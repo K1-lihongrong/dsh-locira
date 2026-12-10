@@ -22,7 +22,8 @@ function makeCtx() {
   return { ctx, sections, tools, commands, listeners }
 }
 
-const runtime = createRuntime({ defineTool: (o) => o })
+const fakeMsg = (o) => ({ ...o, id: 'msg-' + Math.random().toString(16).slice(2, 8) })
+const runtime = createRuntime({ defineTool: (o) => o, createUserMessage: fakeMsg })
 
 test('C1 is static: no dates, no digits, hash matches', () => {
   assert.equal(C1_HASH, digest(C1_TEXT))

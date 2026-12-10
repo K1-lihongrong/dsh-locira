@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 — 2026-12-10（运行时注入 C3）
+
+- `createRuntime` 注入 `createUserMessage`（宿主 factory，测试可替换）；新增 `tools/post-execute` 注入通道：
+  - inline 模式（`assist=inline-b1/b2`）读/编辑文件后注入该模块 V1（≤200 token，模块级 hash 去重，会话总预算 ≤900）；
+  - 一次性引导（`inject.nudgeOncePerSession`，默认开）每会话最多一条；
+  - **只通过 `additionalContexts` 追加，绝不改写既有消息**（缓存安全）。
+- V1 只在 inline 模式注入；默认 tool 模式只发一次引导，不注入正文。
+- 测试：47 项通过（新增注入去重/预算/模式门控/只追加断言）。
+
 ## 0.7.0 — 2026-12-10（M3：交接与 CI 门禁）
 
 - `src/engine/progress.js`：一页交接 `progress.md`（投影层，不含时间戳；章节：当前状态 / 最近变更 / approved 约束 / 未决决策 / 数据来源 / 继续时的约束）。**只写状态与约束，不写待办清单**（pilot 教训）。

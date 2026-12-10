@@ -1,5 +1,6 @@
 /** Locira 的宿主入口：只做宿主依赖注入与 Config 声明，逻辑在 runtime/create.js。 */
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import z from '@deepseek-ai/schemastery'
 import { createRuntime } from './runtime/create.js'
 import { DEFAULTS } from './config.js'
@@ -27,7 +28,7 @@ export const Config = z.object({
   indexDir: z.string().default(DEFAULTS.indexDir).description('索引目录（相对仓库根）'),
 }).description('Locira 仓库记忆')
 
-const runtime = createRuntime({ defineTool })
+const runtime = createRuntime({ defineTool, createUserMessage })
 
 export const name = runtime.name
 export const inject = runtime.inject

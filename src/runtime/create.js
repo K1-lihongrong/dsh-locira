@@ -3,22 +3,25 @@
  * 缓存契约：C1 只注册一次、内容是静态常量，同会话不改字节。
  */
 import path from 'node:path'
+import fsp from 'node:fs/promises'
 import { normalizeConfig } from '../config.js'
 import { loadIndex, find, renderPlan, digest } from '../engine/search.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from '../engine/invariants.js'
 import { buildDependencyGraph, resolveSeeds, impact, renderImpact, aggregateByModule } from '../engine/impact.js'
+import { renderV1, digest as renderDigest } from '../engine/render.js'
 import { loadLedger, historyOf } from '../engine/ledger.js'
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
 export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
 export const C1_HASH = digest(C1_TEXT)
 
-export function createRuntime({ defineTool }) {
+export function createRuntime({ defineTool, createUserMessage }) {
   return {
     name: 'locira',
     inject: ['tools', 'systemPrompt', 'commands'],
     apply(ctx, rawConfig) {
       const config = normalizeConfig(rawConfig)
+      const makeUserMessage = (text) => createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
       const state = {
         config,
         promptHash: C1_HASH,
@@ -27,6 +30,9 @@ export function createRuntime({ defineTool }) {
         index: null,
         indexError: null,
         loadPromise: null,
+        modules: null,
+        invariants: null,
+        session: { nudged: false, injected: new Map(), tokens: 0 },
       }
 
       // 命令始终注册：即便禁用，也要能告诉用户"已禁用"以及怎么恢复。
@@ -41,6 +47,43 @@ export function createRuntime({ defineTool }) {
 
       // C1：唯一的前缀层注入，静态文案，只注册一次。
       ctx.systemPrompt.section({ name: 'locira', order: 60, text: C1_TEXT })
+
+      // C3：读/编辑后被读文件的模块 V1（追加通道，内容 hash 去重，预算 ≤200 token）
+      // C2 的「一次性引导」也走追加通道（比 pre-step 更简单且缓存安全）。
+      if (config.assist !== 'tool' || config.inject.nudgeOncePerSession) {
+        ctx.on('tools/post-execute', async (exec, _result, next) => {
+          const decision = await next();
+          if (!config.enabled) return decision;
+          const extras = [];
+          const loaded = await ensureIndex(state, config);
+          if (loaded.error) return decision;
+          // 一次性引导：只在非 tool 模式且配置开启时发一次
+          if (!state.session.nudged && config.inject.nudgeOncePerSession) {
+            state.session.nudged = true;
+            extras.push(makeUserMessage('[locira] 本仓有仓库记忆：可用 locira_find 定位（清单 ≈1KB），locira_status 看索引状态；规则见 .locira/invariants.json。'))
+          }
+          // 读后注入 V1
+          const touched = touchedPath(exec);
+          if (config.assist !== 'tool' && touched && state.modules) {
+            const entry = loaded.index.files.find((f) => f.path === touched)
+            if (entry && !entry.module) entry.module = String(entry.path).split('/')[0] || 'root'
+            if (entry) {
+              const mod = state.modules.find((m) => m.id === entry.module)
+              const rules = state.invariants?.rules || []
+              const v1 = renderV1({ module: mod || { id: entry.module, files: 1, dirs: [entry.dir], entry: '', topExports: [] }, rules })
+              const h = renderDigest(v1)
+              const est = Math.round(Buffer.byteLength(v1, 'utf8') / 3.5)
+              if (h !== state.session.injected.get(entry.module) && est <= 200 && state.session.tokens + est <= config.inject.stepBudgetTokens) {
+                state.session.injected.set(entry.module, h)
+                state.session.tokens += est
+                extras.push(makeUserMessage('[locira] 模块 ' + entry.module + ' 摘要（自动，来自索引）\n' + v1))
+              }
+            }
+          }
+          if (extras.length === 0) return decision;
+          return { ...decision, additionalContexts: [...(decision.additionalContexts || []), ...extras] };
+        });
+      }
 
       // 只观察、不注入：用于缓存可观测性（promptHash / promptChangeCount）。
       if (typeof ctx.on === 'function') {
@@ -116,12 +159,41 @@ export function createRuntime({ defineTool }) {
   }
 }
 
+const READ_TOOLS = new Set(['read', 'edit', 'write'])
+
+/** 从工具调用里取出被读/被编辑的文件路径（相对 cwd 或仓库）。 */
+function touchedPath(exec) {
+  const name = String(exec?.name || exec?.tool?.name || '')
+  if (!READ_TOOLS.has(name)) return ''
+  const args = exec?.args || {}
+  const raw = args.file_path || args.path || args.filePath || ''
+  if (typeof raw !== 'string' || !raw) return ''
+  return raw.replace(/\\/g, '/').replace(/^\.\//, '')
+}
+
+async function readJsonSafe(p) {
+  try {
+    return JSON.parse(await fsp.readFile(p, 'utf8'))
+  } catch {
+    return null
+  }
+}
+
 async function ensureIndex(state, config) {
   if (state.index) return { index: state.index }
   if (state.indexError) return { error: state.indexError }
   if (!state.loadPromise) {
-    state.loadPromise = loadIndex(path.resolve(config.indexDir))
-      .then((idx) => { state.index = idx; return { index: idx } })
+    state.loadPromise = Promise.all([
+      loadIndex(path.resolve(config.indexDir)),
+      loadInvariantsFile(path.resolve(config.indexDir)),
+      readJsonSafe(path.join(path.resolve(config.indexDir), 'modules.json')),
+    ])
+      .then(([idx, inv, mods]) => {
+        state.index = idx
+        state.invariants = inv
+        state.modules = (mods && mods.modules) || []
+        return { index: idx }
+      })
       .catch((err) => { state.indexError = err && err.message ? err.message : String(err); return { error: state.indexError } })
   }
   return state.loadPromise
