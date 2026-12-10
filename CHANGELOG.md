@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0 — 2026-12-10（文档-代码一致性）
+
+- 新增 `test/cli-help.test.js`：解析源码里的命令分派，断言每个命令都出现在 `locira help`，且命令数与 BOUNDARIES 声明一致（当前 **19**）。
+- `locira help` 补上 `locira help` 自身；BOUNDARIES/README/DESIGN 的命令数从 18 修正为 19。
+- DESIGN §14 未决问题逐条给现状：缓存验证与 C5 契约 ✅ 已解决；交接价值 ❓ 仍开放（转真实试点）；跨仓库命中 🟡 开放（给缓解）；语义层/小仓库阈值 ✅ 已定。
+- 版本对齐：package.json 0.20.0 → 0.22.0。
+- 测试：92 项通过。
+
 ## 0.21.0 — 2026-12-10（历史跨归档展开）
 
 - `ledger.js`：新增 `loadArchive` / `historyWithArchive`——按 `fold` 行的 `archive_ref` 展开归档 rev，与当前账本合并按 rev 升序，每行标 `source: ledger | archive:<file>`。

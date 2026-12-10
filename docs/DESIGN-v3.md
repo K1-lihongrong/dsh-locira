@@ -432,7 +432,7 @@ export function apply(ctx: Context, config: Config) {
 | 一页交接 | `src/engine/progress.js` | ✅ |
 | 规则审批 / 脚手架 / 可读说明 | `rules.js` / `readme.js` | ✅ 人审不可绕过 |
 | doctor / eject | `doctor.js` / `eject.js` | ✅ |
-| CLI 全家桶 | `src/cli.js` | ✅ 18 个子命令 |
+| CLI 全家桶 | `src/cli.js` | ✅ 19 个子命令 |
 | 插件 C1 / C2 / C3 | `src/runtime/create.js` | ✅ 单测 + 仿真；🟡 真宿主待 API key |
 | C4 变更失效提醒 | `src/runtime/create.js` | ✅ inline 模式，一次一条 |
 | C5 硬拦 | `src/engine/guard.js` + `runtime` | ✅ deny/block/warn + fail-open；默认关 |
@@ -469,10 +469,10 @@ export function apply(ctx: Context, config: Config) {
 |---|---|---|
 | 1 | 缓存验证缺可跑测试 | ✅ 已解决：`locira sim`（含 `--with-change`）提供 C1 恒定/只追加/前缀链/预算/C4 的仿真证据；真宿主 e2e 脚本 `scripts/e2e-real-host.mjs` 待 API key |
 | 2 | `fs/edit-intent` 入参是否含完整新内容 | ✅ 已解决：actor=ToolExecution，含 `args.new_string`；C5 已实现 deny/block/warn |
-| 3 | 交接文档价值 | pilot 被污染（三臂越界读取），需隔离 + ≥150 文件重跑或真实任务试点 |
-| 4 | 跨仓库命中弱（repo2 4/20） | 归因于索引成熟度 × 仓库规模 × 语言错位，未分离 |
-| 5 | 语义层是否保留 | 默认关闭；若保留只允许影响「清单召回」，不得影响切片排序 |
-| 6 | 小仓库索引体积阈值 | 实测 37–59%，建议按 per-file 预算而非比例 |
+| 3 | 交接文档价值 | ❓ 仍开放：pilot 被污染（三臂越界读取）。**不再做人造 lab**，改为真实任务中断点试点（写 progress → 换会话继续 → 记录重复劳动） |
+| 4 | 跨仓库命中弱（repo2 4/20） | 🟡 开放：成本稳定（7% of grep）但命中弱。归因：索引成熟度 × 仓库规模 × 语言错位。缓解：语言分级承诺 + 先试索引、不中再 grep（最坏多花 7%） |
+| 5 | 语义层是否保留 | ✅ 已定：默认关闭，只作研究资产；若未来启用，只允许影响清单召回，不得影响切片排序 |
+| 6 | 小仓库索引体积阈值 | ✅ 已定：按规模分档（≥5k 文件 ≤25%；≤1k 文件 ≤60%），并用 per-file 预算解释固定开销 |
 
 ## 15. 成品定义（交付物）
 

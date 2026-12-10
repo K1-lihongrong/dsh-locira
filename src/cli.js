@@ -40,6 +40,7 @@ const HELP = [
   '  locira compact [--keep N]                          世代折叠账本（不改变有效状态）',
   '  locira check [--gate]                             校验依赖约束（--gate：有 error 时退出码 1）',
   '  locira digest                                    输出 C1 文案与哈希（缓存断言用）',
+  '  locira help                                      显示本帮助',
   '  locira help',
 ].join('\n')
 

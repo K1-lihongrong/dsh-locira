@@ -1,6 +1,6 @@
 {
   "name": "dsh-locira",
-  "version": "0.20.0",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "description": "渐进式仓库记忆 for DeepSeek Harness：低成本定位、可读资产、可选约束执行",
