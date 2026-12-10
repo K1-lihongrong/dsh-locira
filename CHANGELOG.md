@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.34.0 — 2026-12-10（公开发布 + PR 投递实测）
+
+- 创建公开仓库 https://github.com/K1-lihongrong/dsh-locira（main + tag v0.33.0）。
+- 新增 CI 工作流骨架（workflow_dispatch）于 PR #1。
+- locira pr-comment --post 实测成功：向 PR #1 投递 417 字节检查评论。
+- 边界 A2（forge PR 投递）结案：当前通道是已登录的 gh CLI；DSH forge 层仍未接线。
+- npm 发布待登录后执行（npm login → npm publish）。
+
+
 ## 0.33.0 — 2026-12-10（PR 评论投递：dry-run 优先）
 
 - `locira pr-comment --dry-run --repo <owner/name> --pr <N>`：只打印将执行的 `gh` 命令与评论正文，不触网。

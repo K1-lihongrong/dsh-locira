@@ -1,4 +1,4 @@
-# 已知边界（v0.32.0）
+# 已知边界（v0.34.0）
 
 > 这份文档存在的目的：不让"测试全绿"被误读成"什么都能做"。
 > 每条都写清「边界是什么、为什么、怎么解除」。
@@ -8,7 +8,7 @@
 | # | 边界 | 现状 | 解除方式 |
 |---|---|---|---|
 | A1 | **真实 provider 缓存 A/B** | ✅ **已验证**（2026-12-10）：同 prompt 跑 baseline vs 装插件，稳态缓存命中率 96.62% → 96.78%，system 消息均 1 条；代价 +2k prompt token/会话（C1+工具 schema+引导，大部分被缓存抵消） | 仍建议在真实仓库做首周 alpha 观察 |
-| A2 | **forge PR 投递未接线** | `locira pr-comment` 生成器已测。`ctx.forge` 提供 `submitReview(ref, request)` / `writeReview(ref, write)`（可发 review 评论）；缺的两块：① 当前变更请求 `ChangeRequestRef` 的来源（需 `dsh-experimental-forge-session` 的会话绑定）② GitHub provider 凭据 | 接入 provider + 拿到 PR ref 后，把 `formatPrComment` 的输出作为 review body 提交 |
+| A2 | **PR 评论投递** | ✅ **已验证**（2026-12-10）：用已登录的 gh 向 K1-lihongrong/dsh-locira PR #1 成功投递 417 字节评论（issuecomment-7586053512）；显式 --post 才发，默认 dry-run。DSH forge 层的 submitReview 仍未接线，当前用 gh CLI 作为通道 | 若要走 DSH forge，需 provider + PR ref（未做） |
 | A3 | **真实任务中断续跑试点未做** | 交接 pilot 因三臂互相越界读取而无效（见实验记录）；一页 progress 的"省多少 token"没有真实数据 | 在真实任务中断点写 `progress.md`，换会话继续并记录 |
 
 ## B. 能力边界（设计如此）

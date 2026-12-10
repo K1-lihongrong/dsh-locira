@@ -42,6 +42,14 @@ C3 引导通过 `agent/inbox/spliced` **追加**（不是改写历史）、会�
 
 **仍不能验证**：真实 provider 的 KV 缓存命中率（需要 `DEEPSEEK_API_KEY`，用 `npm run e2e`）。
 
+## PR 评论投递（gh CLI，已实测）
+
+- 公开仓库：https://github.com/K1-lihongrong/dsh-locira
+- 测试 PR：#1 https://github.com/K1-lihongrong/dsh-locira/pull/1
+- 命令：locira pr-comment --index <idx> --repo K1-lihongrong/dsh-locira --pr 1 --post
+- 结果：成功，评论 417 字节；URL .../pull/1#issuecomment-7586053512
+- 安全：默认 dry-run；必须显式 --post；只发评论，不 push/merge。
+
 ## 真实 provider 缓存 A/B（2026-12-10，已用 API key 实测）
 
 命令：`npm run e2e`（`scripts/e2e-real.mjs`）。同一临时仓库、同一 prompt（依次 read 5 个文件再总结），只差 profile 是否装插件。
