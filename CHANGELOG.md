@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0 — 2026-12-10（mock e2e 覆盖 C4）
+
+- mock server 支持 `MOCK_MUTATE_FILE/CONTENT`：处理首次请求时改写文件，模拟会话中途约束变更。
+- 新增 c4 场景（`assist=inline-b2`）：断言第 2 个 step 的 pre-step 注入恰好 1 条「invariants.json 已变化」。
+- 实测：全矩阵 PASS（tool×3 / inline / guard-deny / guard-warn / c4）。
+- 修测试脚手架两坑：mock 变异 env 需放父进程（同进程）；ESM 不可用 `require`。
+- 文档：M0-STATUS 矩阵补 C4 行。
+
 ## 0.28.0 — 2026-12-10（mock e2e 覆盖 C5 守卫）
 
 - mock server 增加 `[EDIT]` 模式：返回一次 `edit` 工具调用（往 session.js 加 forbidden import）。

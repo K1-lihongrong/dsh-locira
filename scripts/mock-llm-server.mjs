@@ -1,5 +1,7 @@
 /** 本地 mock OpenAI-compatible LLM：第一次请求返回 locira_find 工具调用，第二次返回最终文本。 */
 import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
 
 export function startMockLlm() {
   let calls = 0
@@ -23,6 +25,10 @@ export function startMockLlm() {
       const firstUserText = firstUser ? (typeof firstUser.content === 'string' ? firstUser.content : (firstUser.content || []).map((c) => c.text || '').join(' ')) : ''
       const editMode = firstUserText.includes('[EDIT]')
       if (!hasToolResult && !hasAssistant) {
+        // C4 场景：处理第一步请求时改写文件（模拟会话中途约束变更）
+        if (process.env.MOCK_MUTATE_FILE) {
+          try { fs.mkdirSync(path.dirname(process.env.MOCK_MUTATE_FILE), { recursive: true }); fs.writeFileSync(process.env.MOCK_MUTATE_FILE, process.env.MOCK_MUTATE_CONTENT || '') } catch { /* ignore */ }
+        }
         const toolCall = editMode
           ? { index: 0, id: 'call_edit_1', type: 'function', function: { name: 'edit', arguments: JSON.stringify({ file_path: 'src/session.js', old_string: 'export function login(user) { return user }', new_string: "import { charge } from './pay.js'\nexport function login(user) { return charge(user) }" }) } }
           : { index: 0, id: 'call_locira_1', type: 'function', function: { name: 'locira_find', arguments: JSON.stringify({ query: 'login' }) } }

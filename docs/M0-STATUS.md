@@ -32,8 +32,10 @@ C3 引导通过 `agent/inbox/spliced` **追加**（不是改写历史）、会�
 | `assist=inline-b1` | 1 | 1 | 1 | ✓ | ✓ | — | PASS |
 | `guard=deny`（edit 引 forbidden import） | 1 | 1 | 1 | — | 0 | **拦截 1** | PASS |
 | `guard=warn`（同 edit） | 1 | 1 | 1 | — | 0 | **提醒 2** | PASS |
+| `assist=inline-b2` + 中途改 invariants（C4） | 1 | 1 | 1 | ✓ | 0 | **C4 提醒 1** | PASS |
 
 过程中修掉一个真 bug：DSH 的 `ToolExecution` 暴露的是 `arguments`（不是 `args`）；C5 守卫与 C3 的 touchedPath 现在两者都兼容。
+另有 2 个只属于测试脚手架的坑：mock 与脚本同进程（变异信息必须放父进程 env）、ESM 里不能用 `require`。
 
 注意两种注入的落点不同：C2（pre-step）→ `user/message`（append）；C3（additionalContexts）→ `agent/inbox/spliced` → 下一 step 的 `user/message`。两者都不改写既有消息。
 
