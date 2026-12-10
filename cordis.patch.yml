@@ -1,7 +1,8 @@
-# Locira 挂载：顶层 YAML 数组的 loader patch 条目（DSH 插件包格式）
-- id: locira
-  name: dsh-locira
-  config:
-    enabled: true
-    assist: tool
-    autoRefresh: on-post-write
+# dsh-Locira 挂载：顶层 patch 数组；insert 追加到根条目列表
+- insert:
+    - id: locira
+      name: dsh-locira
+      config:
+        enabled: true
+        assist: tool
+        autoRefresh: on-post-write
