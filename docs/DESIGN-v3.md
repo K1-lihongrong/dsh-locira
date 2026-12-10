@@ -415,7 +415,7 @@ export function apply(ctx: Context, config: Config) {
 | 索引体积 | 只提交 files+modules+meta，≤20% of source tokens（实测 15.1%） | ✅ |
 | 建索引 | <60s / 1k 文件（实测 28.3s / 18.9k） | ✅ |
 | 确定性 | 同输入同输出、全量/增量逐字节一致 | ✅ |
-| 缓存 | C1 恒定、只追加、前缀链一致、预算内 | ✅ 仿真（`locira sim`）+ ✅ 真宿主 mock e2e（C1 一次/system 1 条/工具调用/只追加）；🟡 真实 provider KV 命中待 API key |
+| 缓存 | C1 恒定、只追加、前缀链一致、预算内 | ✅ 仿真（`locira sim`）+ ✅ 真宿主 mock e2e 矩阵（C1/C2/C3/C4/C5：C1 一次、system 1 条、只追加）；🟡 真实 provider KV 命中待 API key |
 | 注入引用率 | ≥30% | 🟡 待真实使用统计 |
 | 交接文档收益 | 新会话可继续、重复劳动减少 | ❓ pilot 被污染 |
 | 跨仓库命中 | 与 repo1 同量级 | ❓ repo2 4/20（成本一致，命中弱） |
@@ -433,7 +433,7 @@ export function apply(ctx: Context, config: Config) {
 | 规则审批 / 脚手架 / 可读说明 | `rules.js` / `readme.js` | ✅ 人审不可绕过 |
 | doctor / eject | `doctor.js` / `eject.js` | ✅ |
 | CLI 全家桶 | `src/cli.js` | ✅ 19 个子命令 |
-| 插件 C1 / C2 / C3 | `src/runtime/create.js` | ✅ 单测 + 仿真；🟡 真宿主待 API key |
+| 插件 C1 / C2 / C3 / C4 / C5 | `src/runtime/create.js` + `guard.js` | ✅ 单测 + 仿真 + **真宿主 mock e2e 矩阵** |
 | C4 变更失效提醒 | `src/runtime/create.js` | ✅ inline 模式，一次一条 |
 | C5 硬拦 | `src/engine/guard.js` + `runtime` | ✅ deny/block/warn + fail-open；默认关 |
 | forge PR 评论 | `src/engine/pr-comment.js` | 🟡 生成器 ✅；投递未接线 |

@@ -8,7 +8,7 @@
 | # | 边界 | 现状 | 解除方式 |
 |---|---|---|---|
 | A1 | **真实 provider 的缓存命中未验证** | ✅ 宿主契约已验：`npm run e2e:mock`（本地 mock LLM）在真宿主跑通多步会话——C1 只出现一次、system 消息仅 1 条、工具调用成功、注入只追加。**仍缺**：真实 provider 的 KV 缓存命中率（需要 `DEEPSEEK_API_KEY`） | 设 `DEEPSEEK_API_KEY` 后 `npm run e2e` |
-| A2 | **forge PR 投递未接线** | `locira pr-comment` 生成器已测；`ctx.forge` 是 provider-neutral 注册表（experimental），需要 PR 上下文 + GitHub provider 凭据 | 接入 GitHub provider 后在 PR 事件里调用生成器 |
+| A2 | **forge PR 投递未接线** | `locira pr-comment` 生成器已测。`ctx.forge` 提供 `submitReview(ref, request)` / `writeReview(ref, write)`（可发 review 评论）；缺的两块：① 当前变更请求 `ChangeRequestRef` 的来源（需 `dsh-experimental-forge-session` 的会话绑定）② GitHub provider 凭据 | 接入 provider + 拿到 PR ref 后，把 `formatPrComment` 的输出作为 review body 提交 |
 | A3 | **真实任务中断续跑试点未做** | 交接 pilot 因三臂互相越界读取而无效（见实验记录）；一页 progress 的"省多少 token"没有真实数据 | 在真实任务中断点写 `progress.md`，换会话继续并记录 |
 
 ## B. 能力边界（设计如此）
