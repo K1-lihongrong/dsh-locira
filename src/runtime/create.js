@@ -8,7 +8,7 @@ import { normalizeConfig } from '../config.js'
 import { loadIndex, find, renderPlan, digest } from '../engine/search.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from '../engine/invariants.js'
 import { buildDependencyGraph, resolveSeeds, impact, renderImpact, aggregateByModule } from '../engine/impact.js'
-import { renderV1, digest as renderDigest } from '../engine/render.js'
+import { renderV0, renderV1, digest as renderDigest } from '../engine/render.js'
 import { loadLedger, historyOf } from '../engine/ledger.js'
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
@@ -47,6 +47,26 @@ export function createRuntime({ defineTool, createUserMessage }) {
 
       // C1：唯一的前缀层注入，静态文案，只注册一次。
       ctx.systemPrompt.section({ name: 'locira', order: 60, text: C1_TEXT })
+
+      // C2：inline-b1 模式下，每 turn 首步（step===1）注入 V0（≤240 token；hash 去重，最多每 3 个 turn 重注一次）
+      if (config.assist === 'inline-b1') {
+        ctx.on('agent/pre-step', async (payload, next) => {
+          const decision = await next();
+          if (!decision || decision.kind === 'reject') return decision;
+          if (payload && payload.step === 1) state.session.turns = (state.session.turns || 0) + 1;
+          const loaded = await ensureIndex(state, config);
+          if (loaded.error) return decision;
+          const v0 = capToTokens(renderV0({ modules: state.modules || [], rules: state.invariants?.rules || [] }), 240);
+          const h = renderDigest(v0);
+          const lastTurn = state.session.v0Turn ?? -99;
+          const changed = h !== state.session.v0Hash;
+          const stale = (state.session.turns || 0) - lastTurn >= 3;
+          if (!changed && !stale) return decision;
+          state.session.v0Hash = h;
+          state.session.v0Turn = state.session.turns || 0;
+          return { ...decision, messages: [...(decision.messages || []), makeUserMessage('[locira] 模块概览（V0，自动；来自 .locira/modules.json）\n' + v0)] };
+        });
+      }
 
       // C3：读/编辑后被读文件的模块 V1（追加通道，内容 hash 去重，预算 ≤200 token）
       // C2 的「一次性引导」也走追加通道（比 pre-step 更简单且缓存安全）。
@@ -157,6 +177,20 @@ export function createRuntime({ defineTool, createUserMessage }) {
 
     },
   }
+}
+
+/** 按 token 预算截断多行文本（保留行边界）。 */
+function capToTokens(text, maxTokens) {
+  const lines = String(text).split('\n')
+  const out = []
+  let bytes = 0
+  for (const line of lines) {
+    const b = Buffer.byteLength(line, 'utf8') + 1
+    if ((bytes + b) / 3.5 > maxTokens && out.length > 0) break
+    out.push(line)
+    bytes += b
+  }
+  return out.join('\n')
 }
 
 const READ_TOOLS = new Set(['read', 'edit', 'write'])

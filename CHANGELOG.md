@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 — 2026-12-10（C2：每 turn 首步 V0 注入）
+
+- 契约来源：`@deepseek-ai/dsh-agent-instructions` 源码中的真实 `agent/pre-step` 用法（`({agent,messages,step,signal}, next)`，返回 `{...decision, messages}`）。
+- inline-b1 模式：`step === 1`（每 turn 首步）注入 V0（≤240 token，按行截断）；内容 hash 去重，且每 3 个 turn 重注一次（防压缩后丢失）。
+- reject 决策原样透传；tool 模式不注册 C2（只保留缓存观察器）。
+- 测试：60 项通过（新增首步注入/预算/去重/重注/reject 透传/模式门控）。
+
 ## 0.10.0 — 2026-12-10（退出与自检）
 
 - `src/engine/eject.js`：`locira eject` 默认 dry-run（退出码 2）；`--yes` 先目录复制备份（`.locira-backup-<时间>`）再删 `.locira/` 与 `.dsh/skills/locira/`。

@@ -94,3 +94,43 @@ test('injection never rewrites history: only append via additionalContexts', asy
   assert.deepEqual(Object.keys(d).sort(), ['additionalContexts', 'kind'])
   assert.equal(C1_TEXT, r.sections[0].text)
 })
+
+test('inline-b1: V0 injected at turn-first step only, capped and deduped', async () => {
+  const r = makeCtx()
+  runtime.apply(r.ctx, { indexDir: FIXTURE, assist: 'inline-b1', inject: { nudgeOncePerSession: false, stepBudgetTokens: 900 } })
+  const h = r.listeners['agent/pre-step'][0]
+  const next = async () => ({ kind: 'proceed', messages: [] })
+  const d1 = await h({ step: 1 }, next)
+  assert.equal(d1.kind, 'proceed')
+  assert.equal(d1.messages.length, 1)
+  const text = d1.messages[0].content[0].text
+  assert.ok(text.includes('模块概览'))
+  assert.ok(text.includes('- src'))
+  assert.ok(tok(text) <= 240, 'V0 tokens=' + tok(text))
+  // 非首步不注入
+  const d2 = await h({ step: 2 }, next)
+  assert.equal((d2.messages || []).length, 0)
+  // 同内容 + 未到 3 turn：去重
+  const d3 = await h({ step: 1 }, next)
+  assert.equal((d3.messages || []).length, 0)
+  // 第 4 个 turn：重注（stale 规则）
+  await h({ step: 1 }, next)
+  const d5 = await h({ step: 1 }, next)
+  assert.equal(d5.messages.length, 1)
+})
+
+test('inline-b1: reject decisions are left untouched; tool mode registers no pre-step listener', async () => {
+  const r = makeCtx()
+  runtime.apply(r.ctx, { indexDir: FIXTURE, assist: 'inline-b1', inject: { nudgeOncePerSession: false } })
+  const h = r.listeners['agent/pre-step'][0]
+  const rejected = { kind: 'reject', messages: [] }
+  assert.deepEqual(await h({ step: 1 }, async () => rejected), rejected)
+
+  const r2 = makeCtx()
+  runtime.apply(r2.ctx, { indexDir: FIXTURE, assist: 'tool' })
+  // tool 模式只有缓存观察器（1 个），inline-b1 才多一个 C2 注入器
+  assert.equal((r2.listeners['agent/pre-step'] || []).length, 1)
+  const r3 = makeCtx()
+  runtime.apply(r3.ctx, { indexDir: FIXTURE, assist: 'inline-b1' })
+  assert.equal(r3.listeners['agent/pre-step'].length, 2)
+})
