@@ -1,0 +1,13 @@
+# 路线图
+
+| 里程碑 | 内容 | 退出标准 |
+|---|---|---|
+| **M0 骨架 + 缓存测试** | 插件骨架（C1 静态 + `locira_find` 工具 + CLI 骨架）、`prompt-stability` 自检 | `promptChangeCount == 0`、连续 ≥10 步 C1 哈希恒定 |
+| **M1 契约层** | init/refresh/check、invariants 状态机、V0/V1 渲染、renderDigest CI | 真实仓库 init 通过；无变化 refresh 零 diff |
+| **M2 折叠 + impact** | 世代折叠、impact（BFS + bestfirst）、`show --history` | 折叠 6 项验收全过 |
+| **M3 交接 + CI** | 一页 progress（投影 + 半事实源）、forge PR 评论 | 真实任务中断后续跑成功 |
+
+## 当前状态
+
+- ✅ 设计定稿（`docs/DESIGN-v3.md`）
+- ⬜ M0 未开工

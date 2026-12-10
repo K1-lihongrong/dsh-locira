@@ -1,0 +1,39 @@
+{
+  "name": "dsh-locira",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "渐进式仓库记忆 for DeepSeek Harness：低成本定位、可读资产、可选约束执行",
+  "bin": {
+    "locira": "bin/locira.js"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./engine": "./src/engine/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "bin",
+    "skills",
+    "docs",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.2-rc.1 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/index.js"
+  },
+  "license": "MIT"
+}

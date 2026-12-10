@@ -1,0 +1,9 @@
+# Locira 插件挂载点（M0 填充实现后取消注释）
+# 说明：patch 会整体替换条目的 config，因此默认值全部物化在 src/config.js 的 schema 里。
+rows:
+  - id: locira
+    name: ./src/index.js
+    config:
+      enabled: true
+      assist: tool
+      autoRefresh: on-post-write
