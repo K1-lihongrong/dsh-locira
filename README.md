@@ -23,6 +23,18 @@
 | 索引只提交 15.1% of source tokens | 交接文档的实际收益（未验证） |
 | 缓存零破坏（设计 + 验收项，待插件验证） | 语义层提升理解（已证伪） |
 
+## 发布（维护者）
+
+本仓库用 **npm Trusted Publishing**：GitHub 上发 Release 即自动发布到 npm，不需要保存 token。
+
+1. 改 `package.json` 的 `version`（如 `0.35.0`），提交并推送；
+2. 打 tag 并推送：`git tag v0.35.0 && git push origin v0.35.0`；
+3. 在 GitHub 建 Release（选该 tag）→ Actions 的 `publish` 工作流会自动：校验版本与 tag 一致 → 跑测试 → `npm publish --provenance`；
+4. npm 包页面会显示 provenance 标记。
+
+手动发布（备用）：`npm publish --access public`（需要 npm 2FA/OTP）。
+
+## 发布（维护者）
 ## 安装
 
 ```powershell

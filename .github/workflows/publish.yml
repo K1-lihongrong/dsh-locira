@@ -1,0 +1,29 @@
+# 发布到 npm：GitHub Release -> Trusted Publishing（OIDC，无 token）
+# 前置：npm 包 Settings -> Trusted Publisher 配置 GitHub: K1-lihongrong/dsh-locira / publish.yml
+name: publish
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Upgrade npm (trusted publishing needs >= 11.5.1)
+        run: npm i -g npm@latest
+      - name: Check version matches release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node -e "const v=require('./package.json').version;const t=process.env.TAG.replace(/^v/,'');if(v!==t){console.error('version mismatch: package.json '+v+' != tag '+t);process.exit(1)}"
+      - name: Test
+        run: npm run check && node --test
+      - name: Publish with provenance
+        run: npm publish --provenance --access public
