@@ -13,6 +13,7 @@ import { runDoctor } from './engine/doctor.js'
 import { ejectArtifacts } from './engine/eject.js'
 import { loadRepoConfig, isReadOnly, isWriteCommand } from './engine/config-file.js'
 import { compareRuns } from './engine/cache-sim.js'
+import { formatPrComment } from './engine/pr-comment.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -24,6 +25,7 @@ const HELP = [
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
   '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]  影响分析',
+  '  locira pr-comment [--target <路径>]              生成 PR 评论 markdown（纯函数；投递未接线）',
   '  locira ci                                         CI 门禁：无变化刷新零 diff + 约束校验（失败退出码 1）',
   '  locira sim [--turns N] [--steps-per-turn M] [--assist inline-b1|tool]  缓存安全仿真（C1 恒定/只追加/预算；非真宿主）',
   '  locira doctor                                    校验产物自洽（meta/digest/账本）',
@@ -115,6 +117,22 @@ export async function main(argv) {
         skill: summary.skill?.[0] ?? summary.skill,
         buildMs: summary.buildMs,
       }, null, 2))
+      return 0
+    }
+    if (cmd === 'pr-comment') {
+      const idx = await loadIndex(indexDir)
+      const inv = await loadInvariantsFile(indexDir)
+      const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules })
+      const check = { ...summarize({ violations, stats, rules: inv.rules }), violations }
+      const target = pos.slice(1).join(' ').trim()
+      let imp = null
+      if (target) {
+        const graph = buildDependencyGraph(idx.files)
+        const seeds = resolveSeeds(idx.files, target)
+        imp = { query: target, ...impact(graph, { files: idx.files, seeds, depth: 2, rank: 'bfs', top: 40, query: target }) }
+      }
+      console.log(formatPrComment({ check, impact: imp, meta }))
       return 0
     }
     if (cmd === 'sim') {

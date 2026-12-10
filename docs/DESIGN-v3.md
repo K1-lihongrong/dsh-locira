@@ -436,7 +436,7 @@ export function apply(ctx: Context, config: Config) {
 | 插件 C1 / C2 / C3 | `src/runtime/create.js` | ✅ 单测 + 仿真；🟡 真宿主待 API key |
 | C4 变更失效提醒 | `src/runtime/create.js` | ✅ inline 模式，一次一条 |
 | C5 硬拦 | `src/engine/guard.js` + `runtime` | ✅ deny/block/warn + fail-open；默认关 |
-| forge PR 评论 | — | ⬜ |
+| forge PR 评论 | `src/engine/pr-comment.js` | 🟡 生成器 ✅；投递未接线 |
 | 真实任务试点 | — | ⬜ |
 
 ## 12. 路线图

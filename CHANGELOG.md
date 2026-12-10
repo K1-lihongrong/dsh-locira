@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0 — 2026-12-10（PR 评论生成器 + 快速上手）
+
+- `src/engine/pr-comment.js`：确定性 PR 评论 markdown（结论表 / 违规明细 / 影响面 / 本地复现命令）；无时间戳。
+- CLI `locira pr-comment [--target <路径>]`；实测在 18k 文件索引上输出正确影响面。
+- 投递（`ctx.forge` → GitHub provider）**未接线**：需要 PR 上下文与 provider 凭据，本机无法验证，文档如实标注。
+- `docs/QUICKSTART.md`：10 分钟装插件 → scaffold/approve/init → 日常命令 → 团队提交 → 退出。
+- 测试：84 项通过（新增 PR 评论确定性/通过态/影响面/截断）。
+
 ## 0.15.0 — 2026-12-10（C5：预编辑守卫）
 
 - 契约确认：`fs/edit-intent(target, actor, next)` 的 actor 即 ToolExecution（含 `args.file_path/old_string/new_string`），可对编辑内容做真实判定。
