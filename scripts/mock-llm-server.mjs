@@ -14,10 +14,12 @@ export function startMockLlm() {
       let payload = {}
       try { payload = JSON.parse(body) } catch { /* ignore */ }
       calls++
-      const hasToolResult = Array.isArray(payload.messages) && payload.messages.some((m) => m.role === 'tool')
+      const msgs = Array.isArray(payload.messages) ? payload.messages : []
+      const hasToolResult = msgs.some((m) => m.role === 'tool')
+      const hasAssistant = msgs.some((m) => m.role === 'assistant')
       const stream = payload.stream !== false
       const id = 'chatcmpl-mock-' + calls
-      if (!hasToolResult && calls === 1) {
+      if (!hasToolResult && !hasAssistant) {
         const toolCall = { index: 0, id: 'call_locira_1', type: 'function', function: { name: 'locira_find', arguments: JSON.stringify({ query: 'login' }) } }
         if (stream) {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })

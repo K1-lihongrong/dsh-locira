@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.0 — 2026-12-10（mock e2e 场景矩阵）
+
+- `e2e:mock` 扩成矩阵：`assist=tool` ×3（断言无 V0、有工具调用）+ `assist=inline-b1` ×1（断言 V0 注入）。
+- 修正 mock 行为：`locira_find` 工具调用改为**按会话**首个请求返回（此前只全局第一次）。
+- 修正断言落点：C2 的 pre-step 注入记为 `user/message`（append），C3 记为 `agent/inbox/spliced`。
+- 实测 PASS：tool 3/3、inline 1/1，全部 C1=1、system 消息=1、工具调用成功。
+- 文档：M0-STATUS 增加矩阵表。
+
 ## 0.26.0 — 2026-12-10（真宿主 e2e：mock LLM）
 
 - `scripts/mock-llm-server.mjs`：本地 OpenAI-compatible mock（第一次返回 `locira_find` 工具调用，第二次返回最终文本；支持流式/非流式）。

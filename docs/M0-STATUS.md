@@ -24,6 +24,15 @@
 验证了什么：C1 在 system 消息里**只出现一次**（系统提示未被改写）、`locira_find` 被真实调用并返回我们的清单、
 C3 引导通过 `agent/inbox/spliced` **追加**（不是改写历史）、会话正常结束。
 
+### 场景矩阵（`npm run e2e:mock`，2026-12-10）
+
+| 场景 | 次数 | C1 | system 消息 | tool call | V0 注入 | 结果 |
+|---|---:|---:|---:|---:|---:|---|
+| `assist=tool` | 3 | 1 | 1 | ✓ | 0 | PASS |
+| `assist=inline-b1` | 1 | 1 | 1 | ✓ | ✓ | PASS |
+
+注意两种注入的落点不同：C2（pre-step）→ `user/message`（append）；C3（additionalContexts）→ `agent/inbox/spliced` → 下一 step 的 `user/message`。两者都不改写既有消息。
+
 **仍不能验证**：真实 provider 的 KV 缓存命中率（需要 `DEEPSEEK_API_KEY`，用 `npm run e2e`）。
 
 ## 缓存契约的替代证据（无凭据也能验）
