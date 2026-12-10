@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0 — 2026-12-10（仓库配置命令）
+
+- `locira config [get|set]`：读写 `<root>/locira/config.json`（mode/indexDir/assist/guard），确定性 JSON。
+- `indexDir` 成为 CLI 默认索引目录（init/refresh/ci 都遵守）；`mode=read-only` 拦截写命令。
+- **逃生口**：只读模式下仍允许 `config set mode write`，否则会把自己锁死。
+- 测试：89 项通过（新增配置持久化/归一化、CLI 往返、只读拒绝、indexDir 生效）。
+
 ## 0.18.0 — 2026-12-10（Rust 依赖解析 + 第三仓库 dogfood）
 
 - `resolveImport` 支持 Rust `crate::/self::/super::` 模块路径（逐级截断到文件名/mod.rs），影响分析与依赖规则对 Rust 生效。

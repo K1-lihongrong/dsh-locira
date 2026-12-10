@@ -11,7 +11,7 @@ import { buildProgress } from './engine/progress.js'
 import { loadRulesFile, listRules, approveRule, saveRulesFile, scaffoldFiles } from './engine/rules.js'
 import { runDoctor } from './engine/doctor.js'
 import { ejectArtifacts } from './engine/eject.js'
-import { loadRepoConfig, isReadOnly, isWriteCommand } from './engine/config-file.js'
+import { loadRepoConfig, setRepoConfig, isReadOnly, isWriteCommand } from './engine/config-file.js'
 import { compareRuns } from './engine/cache-sim.js'
 import { formatPrComment } from './engine/pr-comment.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
@@ -30,6 +30,7 @@ const HELP = [
   '  locira sim [--turns N] [--steps-per-turn M] [--assist inline-b1|tool]  缓存安全仿真（C1 恒定/只追加/预算；非真宿主）',
   '  locira doctor                                    校验产物自洽（meta/digest/账本）',
   '  locira eject [--yes]                             干净退出：默认 dry-run；--yes 先备份再删除',
+  '  locira config [get <键> | set <键> <值>]          仓库配置（mode/indexDir/assist/guard）',
   '  locira rules [--json]                            列出约束规则（状态/是否可硬拦）',
   '  locira rules approve <id> --by <你的名字>         审批规则（必须由人执行，Agent 不能批准）',
   '  locira scaffold                                  生成 invariants.json / decisions.md 模板（不覆盖）',
@@ -46,7 +47,7 @@ function parseArgs(argv) {
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
-    if (a === '--index') { opts.index = argv[++i]; continue }
+    if (a === '--index') { opts.index = argv[++i]; opts.indexGiven = true; continue }
     if (a === '--top') { opts.top = Number(argv[++i]); continue }
     if (a === '--root') { opts.root = argv[++i]; opts.rootGiven = true; continue }
     if (a === '--out') { opts.out = argv[++i]; continue }
@@ -82,22 +83,58 @@ function requireExists(p) {
 export async function main(argv) {
   const { opts, pos } = parseArgs(argv)
   const cmd = pos[0] || 'help'
-  const indexDir = path.resolve(opts.index)
-  // 未显式给 --root 时：自定义 --index 的父目录即仓库根，否则用 cwd
-  const root = opts.rootGiven ? path.resolve(opts.root) : (opts.index !== DEFAULTS.indexDir ? path.dirname(indexDir) : process.cwd())
+  const indexArg = path.resolve(opts.index)
+  // 根目录：--root > --index 的父目录 > cwd
+  const root = opts.rootGiven ? path.resolve(opts.root) : (opts.indexGiven ? path.dirname(indexArg) : process.cwd())
+  // 先读仓库配置（它可能带 indexDir），再确定索引目录
+  const repoConfig = await loadRepoConfig(root, opts.indexGiven ? indexArg : path.join(root, DEFAULTS.indexDir)).catch(() => ({ mode: 'write' }))
+  const indexDir = opts.indexGiven ? indexArg : path.resolve(root, repoConfig.indexDir || DEFAULTS.indexDir)
   try {
     if (cmd === 'help' || cmd === '--help' || cmd === '-h') { console.log(HELP); return 0 }
-    const repoConfig = await loadRepoConfig(root, indexDir).catch(() => ({ mode: 'write' }))
     if (isReadOnly(repoConfig, opts) && isWriteCommand(cmd, pos, opts)) {
       console.error('[locira] 只读模式：拒绝写操作（' + cmd + '）。恢复：删除 locira/config.json 的 mode=read-only，或去掉 --read-only。')
       return 3
+    }
+    if (cmd === 'config') {
+      const sub = pos[1] || 'list'
+      if (sub === 'get') {
+        const key = pos[2]
+        if (!key) { console.error('用法：locira config get <键>'); return 2 }
+        console.log(JSON.stringify({ key, value: repoConfig[key] ?? null, path: repoConfig.path }, null, 2))
+        return 0
+      }
+      if (sub === 'set') {
+        const key = pos[2]
+        const raw = pos[3]
+        if (!key || raw === undefined) { console.error('用法：locira config set <键> <值>'); return 2 }
+        const allowed = { mode: ['write', 'read-only'], assist: ['tool', 'inline-b1', 'inline-b2'], guardMode: ['warn', 'block', 'deny'], guardEnabled: ['true', 'false'] }
+        let value = raw
+        if (key === 'guardEnabled') value = raw === 'true'
+        else if (allowed[key] && !allowed[key].includes(String(raw))) { console.error('非法值：' + raw + '（允许：' + allowed[key].join(' / ') + '）'); return 2 }
+        const patch = {}
+        if (key === 'mode' || key === 'indexDir' || key === 'assist') patch[key] = String(value)
+        else if (key === 'guardEnabled') patch.guardEnabled = value === true || value === 'true'
+        else if (key === 'guardMode') patch.guardMode = String(value)
+        else { console.error('未知键：' + key + '（可用：mode/indexDir/assist/guardEnabled/guardMode）'); return 2 }
+        const result = await setRepoConfig(root, patch)
+        console.log(JSON.stringify({ ok: true, path: result.path, config: result.config }, null, 2))
+        return 0
+      }
+      console.log(JSON.stringify({
+        path: repoConfig.path,
+        exists: repoConfig.exists,
+        config: repoConfig,
+        defaults: { mode: 'write', indexDir: '.locira' },
+        honoredBy: { mode: 'CLI 全部写命令', indexDir: 'CLI 默认索引目录', assist: 'locira sim --assist（插件目前只认宿主 Config）', guardEnabled: '插件配置（本文件仅记录团队约定）' },
+      }, null, 2))
+      return 0
     }
     if (cmd === 'digest') {
       console.log(JSON.stringify({ c1: C1_TEXT, hash: C1_HASH, static: !/\d{4}-\d{2}-\d{2}/.test(C1_TEXT) }, null, 2))
       return 0
     }
     if (cmd === 'init' || cmd === 'refresh') {
-      const outDir = path.resolve(opts.out || path.join(root, DEFAULTS.indexDir))
+      const outDir = path.resolve(opts.out || indexDir)
       const summary = await buildIndex({ repoRoot: root, outDir, incremental: cmd === 'refresh', writeSkill: !opts.noSkill })
       const filesHash = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))
       console.log(JSON.stringify({
@@ -199,7 +236,7 @@ export async function main(argv) {
       return 0
     }
     if (cmd === 'ci') {
-      const outDir = path.resolve(opts.out || path.join(root, DEFAULTS.indexDir))
+      const outDir = path.resolve(opts.out || indexDir)
       const metaBefore = await readJson(path.join(outDir, 'meta.json'))
       const filesBefore = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))
       const summary = await buildIndex({ repoRoot: root, outDir, incremental: true, quiet: true })

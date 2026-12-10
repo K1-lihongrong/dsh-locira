@@ -39,6 +39,7 @@ Agent 侧（默认静默工具型）：
 人侧（中文口令）：
 
 ```powershell
+locira config set assist inline-b1   # 可选：让 Agent 每 turn 首步看到模块概览
 locira find "登录超时"            # 或 /locira 找 登录超时
 locira impact src/api --depth 2
 locira show src/auth/session.js --history

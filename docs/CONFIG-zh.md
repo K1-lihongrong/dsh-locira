@@ -37,3 +37,22 @@
 1. 设置页：插件设置 → Locira → 「启用」关；
 2. 命令：`/locira 设置 启用 否`；
 3. 环境变量：`LOCIRA_DISABLED=1`（临时、最高优先级）。
+
+## 仓库配置（locira/config.json）
+
+进 Git、团队共享；用命令改：`locira config set <键> <值>`。
+
+| 键 | 中文 | 取值 | 现状 |
+|---|---|---|---|
+| `mode` | 读写模式 | `write` / `read-only` | CLI 全部写命令遵守；**只读时仍允许把 mode 改回 write**（逃生口） |
+| `indexDir` | 索引目录 | 相对路径 | CLI 默认索引目录 |
+| `assist` | 注入模式 | `tool` / `inline-b1` / `inline-b2` | `locira sim --assist` 使用；插件目前只认宿主 Config |
+| `guard.enabled` / `guard.mode` | 守卫 | `true/false`、`warn/block/deny` | 记录团队约定；插件目前只认宿主 Config |
+
+```powershell
+locira config                                  # 查看生效配置 + 取值来源
+locira config get mode
+locira config set mode read-only
+locira config set indexDir .locira
+locira config set mode write                   # 只读模式下的逃生口
+```
