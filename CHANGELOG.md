@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 — 2026-12-10（版本/脚本对齐 + C4 仿真）
+
+- 版本统一：`package.json` 0.20.0（与 CHANGELOG 对齐）；新增 `npm run sim / e2e / doctor / check`。
+- `locira sim --with-change`：仿真中途改 `invariants.json` → C4 恰好一条提醒；两次独立仿真前缀链一致（用 pristine/work 目录复位保证可比性）。
+- 文档：README 状态行、DESIGN §14 前两条未决问题标记为已解决。
+- 测试：90 项通过（新增 C4 仿真场景）。
+
 ## 0.19.0 — 2026-12-10（仓库配置命令）
 
 - `locira config [get|set]`：读写 `<root>/locira/config.json`（mode/indexDir/assist/guard），确定性 JSON。

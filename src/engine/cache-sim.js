@@ -35,7 +35,7 @@ function makeHarness() {
  * @param {{config:object, steps?:number, reads?:string[]}} opts
  * reads: 每 2 步读一个文件（循环）
  */
-export async function simulate({ config, turns = 1, stepsPerTurn, steps = 10, reads = ['src/config.js', 'src/server.js'] } = {}) {
+export async function simulate({ config, turns = 1, stepsPerTurn, steps = 10, reads = ['src/config.js', 'src/server.js'], changes = [] } = {}) {
   const perTurn = stepsPerTurn || steps
   const totalTurns = turns
   const h = makeHarness()
@@ -49,6 +49,9 @@ export async function simulate({ config, turns = 1, stepsPerTurn, steps = 10, re
   for (let turn = 1; turn <= totalTurns; turn++) {
   for (let step = 1; step <= perTurn; step++) {
     flat++
+    for (const change of changes) {
+      if (change.atStep === flat) await change.apply(config.indexDir)
+    }
     const host = [{ id: 'host-' + flat, role: 'user', content: [{ type: 'text', text: 'turn ' + turn + ' step ' + step }] }]
     let decision = { kind: 'proceed', messages: host }
     for (const listener of h.listeners['agent/pre-step'] || []) {
@@ -84,6 +87,7 @@ export async function simulate({ config, turns = 1, stepsPerTurn, steps = 10, re
     steps,
     injectedMessages: log.length,
     injectedTokens: log.reduce((a, e) => a + tok(e.text), 0),
+    changeNotices: log.filter((e) => e.text.includes('已变化') || e.text.includes('索引已刷新')).length,
     maxStepTokens: Math.max(0, ...stepTokens),
     stepTokens,
     chain,
@@ -93,9 +97,12 @@ export async function simulate({ config, turns = 1, stepsPerTurn, steps = 10, re
 }
 
 /** 两次独立仿真的对比（一致性证据）。 */
-export async function compareRuns(opts) {
-  const a = await simulate(opts)
-  const b = await simulate(opts)
+export async function compareRuns(opts = {}) {
+  const { reset, ...simOpts } = opts
+  if (typeof reset === 'function') await reset()
+  const a = await simulate(simOpts)
+  if (typeof reset === 'function') await reset()
+  const b = await simulate(simOpts)
   return {
     sameChain: a.chain.join(',') === b.chain.join(','),
     sameLog: JSON.stringify(a.log) === JSON.stringify(b.log),

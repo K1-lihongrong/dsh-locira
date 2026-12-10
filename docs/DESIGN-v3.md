@@ -467,8 +467,8 @@ export function apply(ctx: Context, config: Config) {
 
 | # | 问题 | 现状 |
 |---|---|---|
-| 1 | 缓存验证缺可跑测试 | 需 M0 骨架（`promptHash`/`promptChangeCount`） |
-| 2 | `fs/edit-intent` 入参是否含完整新内容 | 决定 C5 是「事前精确拒绝」还是「事后 block」 |
+| 1 | 缓存验证缺可跑测试 | ✅ 已解决：`locira sim`（含 `--with-change`）提供 C1 恒定/只追加/前缀链/预算/C4 的仿真证据；真宿主 e2e 脚本 `scripts/e2e-real-host.mjs` 待 API key |
+| 2 | `fs/edit-intent` 入参是否含完整新内容 | ✅ 已解决：actor=ToolExecution，含 `args.new_string`；C5 已实现 deny/block/warn |
 | 3 | 交接文档价值 | pilot 被污染（三臂越界读取），需隔离 + ≥150 文件重跑或真实任务试点 |
 | 4 | 跨仓库命中弱（repo2 4/20） | 归因于索引成熟度 × 仓库规模 × 语言错位，未分离 |
 | 5 | 语义层是否保留 | 默认关闭；若保留只允许影响「清单召回」，不得影响切片排序 |

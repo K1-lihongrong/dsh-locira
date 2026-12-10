@@ -1,6 +1,7 @@
 /** Locira CLI：与插件共享引擎，供 CI / headless / 不装插件的人使用。 */
 import fsp from 'node:fs/promises'
 import fsSync from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { loadIndex, find, renderPlan, digest } from './engine/search.js'
 import { buildIndex } from './engine/build.js'
@@ -64,6 +65,7 @@ function parseArgs(argv) {
     if (a === '--steps') { opts.steps = Number(argv[++i]); continue }
     if (a === '--turns') { opts.turns = Number(argv[++i]); continue }
     if (a === '--steps-per-turn') { opts.stepsPerTurn = Number(argv[++i]); continue }
+    if (a === '--with-change') { opts.withChange = true; continue }
     if (a === '--assist') { opts.assist = argv[++i]; continue }
     if (a === '--index' && argv[i + 1]) { opts.index = argv[++i]; continue }
     if (a.startsWith('--')) continue
@@ -173,7 +175,26 @@ export async function main(argv) {
       return 0
     }
     if (cmd === 'sim') {
-      const report = await compareRuns({ config: { indexDir, assist: opts.assist || 'inline-b1' }, steps: opts.steps || 10, turns: opts.turns || 1, stepsPerTurn: opts.stepsPerTurn })
+      let simIndex = indexDir
+      let simChanges = []
+      let cleanup = null
+      let reset = null
+      if (opts.withChange) {
+        // 复制索引到临时目录，中途改约束（验证 C4）；第二次跑前从 pristine 复位
+        const pristine = await fsp.mkdtemp(path.join(os.tmpdir(), 'locira-sim-pristine-'))
+        simIndex = await fsp.mkdtemp(path.join(os.tmpdir(), 'locira-sim-work-'))
+        await fsp.cp(indexDir, pristine, { recursive: true })
+        await fsp.cp(pristine, simIndex, { recursive: true })
+        reset = async () => { await fsp.rm(simIndex, { recursive: true, force: true }); await fsp.cp(pristine, simIndex, { recursive: true }) }
+        simChanges = [{ atStep: 3, apply: async (dir) => {
+          const p = path.join(dir, 'invariants.json')
+          const rules = [{ id: 'inv_sim_change', kind: 'forbidden_dependency', from: ['src/a/**'], to: ['src/b/**'], severity: 'warn', conf: 'I', status: 'draft' }]
+          await fsp.writeFile(p, JSON.stringify({ version: 1, rules }, null, 2) + '\n', 'utf8')
+        } }]
+        cleanup = { pristine, work: simIndex }
+      }
+      const report = await compareRuns({ config: { indexDir: simIndex, assist: opts.assist || 'inline-b1' }, steps: opts.steps || 10, turns: opts.turns || 1, stepsPerTurn: opts.stepsPerTurn, changes: simChanges, reset })
+      if (cleanup) { await fsp.rm(cleanup.work, { recursive: true, force: true }); await fsp.rm(cleanup.pristine, { recursive: true, force: true }) }
       const summary = {
         ok: report.sameChain && report.sameLog && report.sameC1 && report.a.c1.stable,
         c1: { count: report.a.c1.count, stable: report.a.c1.stable, hash: report.a.c1.hashes[0] },
@@ -182,6 +203,7 @@ export async function main(argv) {
         stepsPerTurn: report.a.stepsPerTurn,
         injectedMessages: report.a.injectedMessages,
         injectedTokens: report.a.injectedTokens,
+        changeNotices: report.a.changeNotices,
         maxStepTokens: report.a.maxStepTokens,
         deterministic: { chain: report.sameChain, log: report.sameLog, c1: report.sameC1 },
       }

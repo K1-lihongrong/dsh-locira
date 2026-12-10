@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import fs from 'node:fs'
 import { simulate, compareRuns } from '../src/engine/cache-sim.js'
 import { C1_TEXT } from '../src/runtime/create.js'
 
@@ -52,4 +53,27 @@ test('multi-turn: V0 is re-injected after 3 turns (lost-after-compaction guard)'
   assert.equal(r.c1.stable, true)
   const again = await simulate({ config: { indexDir: FIXTURE, assist: 'inline-b1' }, turns: 4, stepsPerTurn: 2 })
   assert.equal(JSON.stringify(r.log), JSON.stringify(again.log))
+})
+
+test('with-change: C4 fires exactly once after invariants.json changes mid-session', async () => {
+  const src = path.join(HERE, 'fixtures', 'tiny')
+  const tmp = path.join(HERE, '..', '.tmp', 'sim-change')
+  fs.rmSync(tmp, { recursive: true, force: true })
+  fs.cpSync(src, tmp, { recursive: true })
+  const r = await simulate({
+    config: { indexDir: tmp, assist: 'inline-b2' },
+    turns: 2,
+    stepsPerTurn: 3,
+    changes: [{
+      atStep: 3,
+      apply: async (dir) => {
+        const rules = [{ id: 'inv_sim_change', kind: 'forbidden_dependency', from: ['src/a/**'], to: ['src/b/**'], severity: 'warn', conf: 'I', status: 'draft' }]
+        fs.writeFileSync(path.join(dir, 'invariants.json'), JSON.stringify({ version: 1, rules }, null, 2) + '\n')
+      },
+    }],
+  })
+  assert.equal(r.changeNotices, 1, 'change notices=' + JSON.stringify(r.log.map((e) => e.text.slice(0, 30))))
+  assert.ok(r.log.some((e) => e.text.includes('invariants.json 已变化')))
+  assert.equal(r.c1.count, 1)
+  assert.equal(r.c1.stable, true)
 })
