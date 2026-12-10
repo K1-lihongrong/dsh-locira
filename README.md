@@ -2,7 +2,7 @@
 
 > 一个独立的 DeepSeek Harness 插件：给编码 Agent 提供**渐进式仓库记忆**（低成本定位 → 最小读取 → 可选约束执行）。
 >
-> 状态：**v0.34.1（public beta）**。GitHub：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira （Trusted Publishing + provenance）。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B（96.62%→96.78%）、PR 评论投递实测、npm 发布。待办：DSH forge 层接线、真实团队仓库试点。
+> 状态：**v0.35.0（public beta）**。GitHub：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira （Trusted Publishing + provenance）。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B、PR 评论投递、npm 发布、**激活层 L0/L1**（中性 C1 + /locira 初始化 + 未初始化一次性引导）。进行中：L2 composer 状态 chip。
 
 给编码 Agent 的**渐进式仓库记忆**：用尽可能少的上下文，拿到当前这一步真正需要的仓库信息。
 

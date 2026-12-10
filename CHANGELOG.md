@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.35.0 — 2026-12-10（激活层 L0+L1）
+
+- **C1 中性化**：不再断言「本仓有仓库记忆」；改为「若有 .locira 索引…没有则 /locira 初始化」（仍静态零变量）。
+- **新增 `/locira 初始化`**：scaffold + buildIndex 一步完成（幂等，不覆盖已有 invariants/decisions）。
+- **未初始化引导（L1）**：未初始化仓库首次 pre-step 注入一次性 nudge（约 40 token），引导 Agent 用 ask_user_question 询问用户，不自动初始化。
+- **工具/命令可操作**：`locira_find`/`locira_status`/`/locira 状态` 在未初始化时返回「发送 /locira 初始化」而非报错。
+- 测试：119/119（新增 activation 4 项）；真宿主 mock e2e 增加 `unmanaged` 场景（nudge 恰好一次、repo 不被写）。
+- 文档：DESIGN-v3 §16 激活设计。
+
 ## 0.34.1 — 2026-12-10（Trusted Publishing）
 
 - 新增 `.github/workflows/publish.yml`：GitHub Release 触发，校验版本与 tag 一致 → 跑测试 → `npm publish --provenance`，用 OIDC 身份，无需仓库 secret。

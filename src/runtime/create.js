@@ -17,12 +17,13 @@ import { loadLedger, historyWithArchive } from '../engine/ledger.js'
 import { checkEdit, guardMessage } from '../engine/guard.js'
 import { loadDescriptors } from '../engine/descriptors.js'
 import { loadRepoConfig } from '../engine/config-file.js'
+import { UNINITIALIZED, UNINIT_HINT, NUDGE_TEXT, isUninitializedError, initializeRepo } from './init.js'
 
 /** 语言描述符目录（与索引构建用的是同一份）。 */
 const LANGS_DIR = fileURLToPath(new URL('../engine/languages/', import.meta.url))
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
-export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
+export const C1_TEXT = '[locira] 已启用仓库记忆插件：本仓若有 .locira 索引，先用 locira_status / locira_find 再读代码；没有则 /locira 初始化。'
 export const C1_HASH = digest(C1_TEXT)
 
 export function createRuntime({ defineTool, createUserMessage }) {
@@ -166,6 +167,20 @@ export function createRuntime({ defineTool, createUserMessage }) {
         })
       }
 
+      // L1：未初始化仓库的一次性引导（append-only；每个仓库根一次；不自动初始化）
+      {
+        ctx.on('agent/pre-step', async (payload, next) => {
+          const decision = await next()
+          if (!decision || decision.kind === 'reject') return decision
+          const loaded = await ensure(payload && payload.agent)
+          if (loaded.error !== UNINITIALIZED) return decision
+          const root = loaded.cfg.root
+          if (state.nudgedRoots.has(root)) return decision
+          state.nudgedRoots.add(root)
+          return { ...decision, messages: [...(decision.messages || []), makeUserMessage(NUDGE_TEXT)] }
+        })
+      }
+
       // C3：读/编辑后被读文件的模块 V1（追加通道，hash 去重，≤200 token）+ 一次性引导 + C5 后置
       {
         ctx.on('tools/post-execute', async (exec, _result, next) => {
@@ -244,6 +259,7 @@ export function createRuntime({ defineTool, createUserMessage }) {
         },
         async execute(args, exec) {
           const loaded = await ensure(exec && exec.agent)
+          if (loaded.error === UNINITIALIZED) return { text: UNINIT_HINT, tokens: 0 }
           if (loaded.error) return { text: loaded.error, tokens: 0 }
           const res = find(loaded.index, String(args.query || ''), {
             top: typeof args.top === 'number' ? args.top : 5,
@@ -274,7 +290,7 @@ export function createRuntime({ defineTool, createUserMessage }) {
             'locira 状态',
             '- 启用: 是',
             '- 注入模式: ' + config.assist,
-            '- 索引: ' + (loaded.error ? '不可用（' + loaded.error + '）' : loaded.index.n + ' 个文件（' + loaded.dir + '）'),
+            '- 索引: ' + (loaded.error === UNINITIALIZED ? '未初始化（发送 /locira 初始化）' : loaded.error ? '不可用（' + loaded.error + '）' : loaded.index.n + ' 个文件（' + loaded.dir + '）'),
             '- 缓存: promptHash=' + state.promptHash + ' promptChangeCount=' + state.promptChangeCount + ' preSteps=' + state.preSteps,
           ]
           return { text: lines.join('\n'), promptChangeCount: state.promptChangeCount }
@@ -355,7 +371,7 @@ async function ensureIndex(state, dir, config) {
         return entry
       })
       .catch((err) => {
-        entry.error = err && err.message ? err.message : String(err)
+        entry.error = isUninitializedError(err) ? UNINITIALIZED : (err && err.message ? err.message : String(err))
         return { error: entry.error, dir }
       })
   }
@@ -364,9 +380,9 @@ async function ensureIndex(state, dir, config) {
 
 const SUBCOMMAND_ALIASES = {
   状态: 'status', 查看: 'show', 看: 'show', 检索: 'find', 找: 'find',
-  影响: 'impact', 检查: 'check', 刷新: 'refresh', 设置: 'config', 帮助: 'help',
+  影响: 'impact', 检查: 'check', 刷新: 'refresh', 设置: 'config', 帮助: 'help', 初始化: 'init', 初始化仓库: 'init',
   status: 'status', show: 'show', find: 'find', impact: 'impact',
-  check: 'check', refresh: 'refresh', config: 'config', help: 'help',
+  check: 'check', refresh: 'refresh', config: 'config', help: 'help', init: 'init',
 }
 
 async function handleCommand(inv, state, config, ensure, cfgFor, descriptorsFor) {
@@ -385,8 +401,23 @@ async function handleCommand(inv, state, config, ensure, cfgFor, descriptorsFor)
         'locira 状态',
         '- 启用: ' + (config.enabled ? '是' : '否'),
         '- 注入模式: ' + config.assist,
-        '- 索引: ' + (loaded.error ? '不可用（' + loaded.error + '）' : loaded.index.n + ' 个文件（' + loaded.dir + '）'),
+        '- 索引: ' + (loaded.error === UNINITIALIZED ? '未初始化（发送 /locira 初始化）' : loaded.error ? '不可用（' + loaded.error + '）' : loaded.index.n + ' 个文件（' + loaded.dir + '）'),
         '- 缓存: promptHash=' + state.promptHash + ' promptChangeCount=' + state.promptChangeCount,
+      ].join('\n') }
+    }
+    case 'init': {
+      const cfg = await cfgFor(agent)
+      const res = await initializeRepo({ root: cfg.root, indexDir: cfg.indexDir })
+      state.indexes.delete(cfg.indexDir)
+      state.repoConfigs.delete(cfg.root)
+      state.nudgedRoots.add(cfg.root)
+      return { kind: 'success', text: [
+        'locira 初始化完成',
+        '- 根: ' + res.root,
+        '- 索引: ' + res.indexDir,
+        '- 文件: ' + res.files + '｜模块: ' + res.modules,
+        '- 用时: ' + res.ms + 'ms',
+        '- 下一步: /locira 检查；或在对话里直接用 locira_find 定位',
       ].join('\n') }
     }
     case 'find': {

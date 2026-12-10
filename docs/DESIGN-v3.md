@@ -559,3 +559,50 @@ export function apply(ctx: Context, config: Config) {
 - 索引改坏 → 产物是纯文本，`git revert`；写路径有上一世代 + 原子替换 + `report.md`；refresh 失败不 stamp；
 - `.locira/` 腐蚀 → 可全删重建（cache/manifest/state 是本机态）；
 - **F/S 语义层不可自动重建**（需模型重写）——必须在 README 与 eject 提示中写明。
+
+## 16. 激活设计（激活层：让用户发现并用起来）
+
+**问题**：Locira 的价值发生在初始化之后，但未初始化的仓库里用户/Agent 都感知不到它。原 C1 还断言「本仓有仓库记忆」，在未初始化仓库里是假话。
+
+**不变量**（不得为激活破坏）：
+
+- C1 仍是静态常量、零变量（不改字节、不按仓库变）；
+- 引导只 append、不改写历史，且每个仓库根最多一次；
+- **不自动初始化**（写 `.locira/` 是对仓库的副作用，必须由用户触发）；
+- 任何不确定都 fail-open，不阻塞正常对话。
+
+### 16.1 分层
+
+| 层 | 面向 | 机制 | 状态 |
+|---|---|---|---|
+| L0 修正 | Agent | C1 中性化；`/locira 初始化`；工具在未初始化时返回可操作提示 | ✅ 已实现 |
+| L1 引导 | Agent→人 | 未初始化仓库首次 pre-step 注入一次性 nudge（约 40 token），引导 Agent 用 `ask_user_question` 询问是否初始化 | ✅ 已实现 |
+| L2 可见 | 人 | 客户端插件：composer 底部状态行右侧一格 `locira · 未启用/已索引`，点击展开面板（初始化/刷新/统计） | 🚧 设计中 |
+| L3 价值 | 人 | 本会话调用次数/命中/估算节省，并进 L2 面板，不做独立命令 | 🚧 跟随 L2 |
+
+### 16.2 关键实现（L0/L1）
+
+- `src/runtime/init.js`：`initializeRepo`（幂等：scaffold 不覆盖已有、buildIndex 重建索引）、`UNINIT_HINT`、`NUDGE_TEXT`、`isUninitializedError`；
+- `ensureIndex` 把 ENOENT 归一为「未初始化」，命令/工具据此给出可操作提示；
+- pre-step 监听：`loaded.error === 未初始化` 且该 root 未提示过 → append 一条 nudge；不写仓库；
+- `/locira 初始化`：scaffold + buildIndex，完成后清缓存，返回文件/模块/耗时与下一步。
+
+### 16.3 L2 设计约束（客户端半片）
+
+DSH 客户端插件可注册槽位（先例：`dsh-status-turbo`）：
+
+- 摘要格：`conversation.composer.dock`（list/session），原生 stats 占 `order:0`，本插件用 `order:1` 并排，不额外占行；
+- 展开面板：`conversation.input.dock`（composer 上方通栏），收起时返回 null；
+- 数据：host 半片提供 session projection（`v/已索引/模块数/耗时`）；client 半片用 `props.useProjection()` 读取；
+- 文案：`locira · 未启用` / `locira · 已索引 0.3s`；点击展开：初始化按钮、刷新、本会话统计；
+- 打包：`package.json` 增加 `dsh.client`（platform web），导出 `./client`，宿主侧保持现有 cordis.patch。
+
+### 16.4 验收
+
+| 场景 | 断言 |
+|---|---|
+| 未初始化仓库 | C1 中性；nudge 恰好一次；不自动写 `.locira`；工具返回 `/locira 初始化` 提示 |
+| 初始化仓库 | 无 nudge；工具/命令行为不变 |
+| `/locira 初始化` | 建索引成功、随后状态/检索可用 |
+| 真宿主 e2e | `unmanaged` 场景：c1=1、system=1、uninitHints≥1、repo 无 `.locira` |
+

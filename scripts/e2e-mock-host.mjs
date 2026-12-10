@@ -41,7 +41,7 @@ const run = (cmd, argv, opts = {}) => new Promise((resolve, reject) => {
   child.on('close', (code) => resolve({ code, out }))
 })
 
-async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = false, c4 = false, read = false }) {
+async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = false, c4 = false, read = false, unmanaged = false }) {
   const reports = []
   for (let i = 0; i < runs; i++) {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'locira-mock-'))
@@ -60,8 +60,10 @@ async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = fa
         rules: [{ id: 'inv_session_no_pay', kind: 'forbidden_dependency', from: ['src/session.js'], to: ['src/pay.js'], severity: 'error', conf: 'E', status: 'approved', verified_by: 'alice', exempt: [] }],
       }, null, 2) + '\n')
     }
-    const init = await run(process.execPath, [path.join(PKG, 'bin', 'locira.js'), 'init', '--root', repo])
-    if (init.code !== 0) throw new Error('locira init failed: ' + init.out)
+    if (!unmanaged) {
+      const init = await run(process.execPath, [path.join(PKG, 'bin', 'locira.js'), 'init', '--root', repo])
+      if (init.code !== 0) throw new Error('locira init failed: ' + init.out)
+    }
 
     const patch = path.join(work, 'mock.patch.yml')
     const pluginConfig = ['  config:', '    enabled: true', '    assist: ' + assist, '    inject:', '      nudgeOncePerSession: true']
@@ -116,6 +118,7 @@ async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = fa
     const editCalls = events.filter((e) => e.type === 'tool/call' && JSON.stringify(e).includes('"name":"edit"'))
     const c4Notices = events.filter((e) => (e.type === 'user/message' || e.type === 'agent/inbox/spliced') && JSON.stringify(e).includes('invariants.json 已变化'))
     const readCalls = events.filter((e) => e.type === 'tool/call' && JSON.stringify(e).includes('"name":"read"'))
+    const uninitHints = events.filter((e) => (e.type === 'user/message' || e.type === 'agent/inbox/spliced') && JSON.stringify(e).includes('还没有 .locira 索引'))
     const v1Injected = events.filter((e) => (e.type === 'user/message' || e.type === 'agent/inbox/spliced') && JSON.stringify(e).includes('摘要（自动'))
     const assistants = events.filter((e) => e.type === 'assistant/message')
     reports.push({
@@ -133,8 +136,10 @@ async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = fa
       c4Notices: c4Notices.length,
       readCalls: readCalls.length,
       v1Injected: v1Injected.length,
+      uninitHints: uninitHints.length,
       assistantMessages: assistants.length,
     })
+    if (unmanaged && fs.existsSync(path.join(repo, '.locira'))) throw new Error('unmanaged repo 不应被自动初始化')
     if (!keep) fs.rmSync(work, { recursive: true, force: true })
   }
   return reports
@@ -149,6 +154,7 @@ try {
   const warnRuns = await runScenario(mock, { assist: 'tool', guardMode: 'warn', edit: true, runs: 1 })
   const c4Runs = await runScenario(mock, { assist: 'inline-b2', c4: true, runs: 1 })
   const readRuns = await runScenario(mock, { assist: 'inline-b2', read: true, runs: 1 })
+  const unmanagedRuns = await runScenario(mock, { assist: 'tool', unmanaged: true, runs: 1 })
   const baseOk = (r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.toolCalls >= 1 && r.toolResults >= 1 && r.assistantMessages >= 1
   const toolOk = toolRuns.every((r) => baseOk(r) && r.v0Injected === 0)
   const inlineOk = inlineRuns.every((r) => baseOk(r) && r.v0Injected >= 1)
@@ -156,8 +162,9 @@ try {
   const warnOk = warnRuns.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.editCalls >= 1 && r.guardBlocked === 0 && r.guardNotices >= 1)
   const c4Ok = c4Runs.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.c4Notices === 1)
   const readOk = readRuns.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.readCalls >= 1 && r.v1Injected >= 1)
-  ok = toolOk && inlineOk && denyOk && warnOk && c4Ok && readOk
-  console.log(JSON.stringify({ ok, tool: { pass: toolOk, runs: toolRuns }, inline: { pass: inlineOk, runs: inlineRuns }, guardDeny: { pass: denyOk, runs: denyRuns }, guardWarn: { pass: warnOk, runs: warnRuns }, c4: { pass: c4Ok, runs: c4Runs }, readV1: { pass: readOk, runs: readRuns } }, null, 2))
+  const unmanagedOk = unmanagedRuns.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.uninitHints >= 1)
+  ok = toolOk && inlineOk && denyOk && warnOk && c4Ok && readOk && unmanagedOk
+  console.log(JSON.stringify({ ok, tool: { pass: toolOk, runs: toolRuns }, inline: { pass: inlineOk, runs: inlineRuns }, guardDeny: { pass: denyOk, runs: denyRuns }, guardWarn: { pass: warnOk, runs: warnRuns }, c4: { pass: c4Ok, runs: c4Runs }, readV1: { pass: readOk, runs: readRuns }, unmanaged: { pass: unmanagedOk, runs: unmanagedRuns } }, null, 2))
 } catch (err) {
   console.error('[e2e] ' + (err && err.message ? err.message : String(err)))
   ok = false
