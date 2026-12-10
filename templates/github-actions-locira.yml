@@ -1,0 +1,33 @@
+# 用法：复制到目标仓库 .github/workflows/locira.yml
+# 前提：dsh-locira 已发布到 npm（或改成 "npm i -D <本地路径>"）
+name: locira
+on:
+  pull_request:
+    paths:
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/*.js'
+      - '**/*.mjs'
+      - '**/*.py'
+      - '**/*.rs'
+      - '**/*.go'
+      - '**/*.java'
+      - '**/*.kt'
+      - '**/*.cs'
+      - '**/*.php'
+      - '**/*.rb'
+      - '.locira/**'
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locira
+        run: npm i -D dsh-locira
+      - name: Zero-diff refresh
+        run: npx locira ci --root .
+      - name: Constraint gate
+        run: npx locira check --root . --gate

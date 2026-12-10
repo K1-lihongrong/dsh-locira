@@ -3,7 +3,7 @@
 给编码 Agent 的**渐进式仓库记忆**：用尽可能少的上下文，拿到当前这一步真正需要的仓库信息。
 
 > 状态：**功能完成（v0.20.0）**。插件 C1–C5、索引/约束/影响/账本/折叠/交接/PR 评论、CLI 19 个子命令、三仓 dogfood 均已完成；唯一未闭环：真宿主缓存 e2e（脚本就绪，缺 `DEEPSEEK_API_KEY`）与真实任务试点。
-> 设计文档：[docs/DESIGN-v3.md](docs/DESIGN-v3.md)（含实测数据与验收标准）
+> 设计文档：[docs/DESIGN-v3.md](docs/DESIGN-v3.md)（含实测数据与验收标准）｜上手：[docs/QUICKSTART.md](docs/QUICKSTART.md)｜落地：[docs/ADOPTION.md](docs/ADOPTION.md)｜边界：[docs/BOUNDARIES.md](docs/BOUNDARIES.md)
 
 ## 一句话
 
