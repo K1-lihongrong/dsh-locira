@@ -7,6 +7,7 @@ import { normalizeConfig } from '../config.js'
 import { loadIndex, find, renderPlan, digest } from '../engine/search.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from '../engine/invariants.js'
 import { buildDependencyGraph, resolveSeeds, impact, renderImpact, aggregateByModule } from '../engine/impact.js'
+import { loadLedger, historyOf } from '../engine/ledger.js'
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
 export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
@@ -159,8 +160,24 @@ async function handleCommand(inv, state, config) {
       const res = find(loaded.index, arg, { top: 5, budgetTokens: config.budget.listTokens })
       return { kind: 'success', text: renderPlan(res) }
     }
-    case 'show':
-      return { kind: 'success', text: '还没实现（M1）：/locira 看 <模块>' }
+    case 'show': {
+      if (!arg) return { kind: 'success', text: '用法：/locira 看 <路径或模块>' }
+      const loaded = await ensureIndex(state, config)
+      if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }
+      const files = loaded.index.files
+      const hit = files.find((f) => f.path === arg) || files.find((f) => f.path.startsWith(arg + '/')) || files.find((f) => f.path.includes(arg))
+      if (!hit) return { kind: 'success', text: '没有找到：' + arg }
+      const ledger = await loadLedger(path.resolve(config.indexDir))
+      const hist = historyOf(ledger.rows, hit.path).slice(-5)
+      const lines = [
+        `${hit.path}`,
+        `- 模块：${hit.module}｜行数：${hit.lines}`,
+        hit.doc ? `- 说明：${hit.doc}` : '',
+        `- 声明：${(hit.decls || []).length} 个｜导出：${(hit.exports || []).slice(0, 8).map((d) => d.name).join(', ') || '—'}`,
+        `- 历史：${hist.length ? hist.map((r) => r.op === 'fold' ? `fold(gen${r.gen})` : `rev${r.rev}${r.deleted ? '(删除)' : ''}`).join('、') : '（无账本记录）'}`,
+      ]
+      return { kind: 'success', text: lines.filter(Boolean).join('\n') }
+    }
     case 'impact': {
       if (!arg) return { kind: 'success', text: '用法：/locira 影响 <路径或模块>' }
       const loaded = await ensureIndex(state, config)

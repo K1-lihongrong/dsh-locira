@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 — 2026-12-10（M2 收口：账本与世代折叠）
+
+- `src/engine/ledger.js`：append-only 账本（`upsert`/`rekey`/`fold` 行、rev、内容签名 sig、删除标记），无时间戳、确定性序列化。
+- 构建时自动维护 `.locira/ledger.jsonl`（新增/修改/删除各记一行）。
+- `locira show <路径> [--history]`：记录 + 历史（折叠后显示 fold 标记与归档文件）。
+- `locira compact [--keep N]`：世代折叠到 `.locira/archive/ledger.gen<N>.jsonl`，**不改动有效状态**；输出 6 项验收字段（filesDigestUnchanged / contextDigestUnchanged / effectiveBefore/After / maxRevPreserved / archived）。
+- 修复：二次折叠会丢弃上一代 fold 标记 → 历史断链；改为跨代保留。
+- 测试：38 项通过（新增账本更新/幂等/折叠/历史/签名）。
+
 ## 0.5.0 — 2026-12-10（M2：影响分析）
 
 - `src/engine/impact.js`：相对 import 依赖图（正向/反向）+ 反向 BFS（默认，确定性）+ `bestfirst`（0.5×自身词法 + 0.5×父分）+ 模块聚合 + 确定性渲染。

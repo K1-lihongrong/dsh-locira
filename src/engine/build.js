@@ -13,6 +13,7 @@ import { loadDescriptors, scanExtensions, descriptorTier } from './descriptors.j
 import * as engine from './parse.js';
 import { loadInvariantsFile } from './invariants.js';
 import { renderContext } from './render.js';
+import { loadLedger, updateLedger, saveLedger } from './ledger.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LANGS_DIR = path.join(HERE, 'languages');
@@ -635,6 +636,10 @@ const buildMs = Date.now() - t0;
 
 await fsp.mkdir(OUT_DIR, { recursive: true });
 await fsp.mkdir(path.join(OUT_DIR, 'local'), { recursive: true });
+// 账本：append-only，记录每次变更（供 show --history / compact）
+const prevLedger = await loadLedger(OUT_DIR);
+const ledgerUpdate = updateLedger(prevLedger.rows, entries, { commit });
+await saveLedger(OUT_DIR, ledgerUpdate.rows);
 await fsp.writeFile(path.join(OUT_DIR, 'files.jsonl'), filesJsonl);
 if (emitSymbols) await fsp.writeFile(path.join(OUT_DIR, 'symbols.jsonl'), symbolsJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'modules.json'), modulesJson);
@@ -670,6 +675,7 @@ const summary = {
     buildMs,
     contextDigest: ctxRendered.digest,
     incremental: incrementalStats,
+    ledger: { existed: prevLedger.exists, added: ledgerUpdate.added, deleted: ledgerUpdate.deleted, rows: ledgerUpdate.rows.length },
     invariants: { exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },
     excluded,
     parseErrors: stats.parseErrors,

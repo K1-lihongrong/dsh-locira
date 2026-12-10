@@ -5,6 +5,7 @@ import { loadIndex, find, renderPlan, digest } from './engine/search.js'
 import { buildIndex } from './engine/build.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from './engine/invariants.js'
 import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from './engine/impact.js'
+import { loadLedger, historyOf, foldLedger, saveLedger, serializeLedger, effectiveRows } from './engine/ledger.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -16,13 +17,15 @@ const HELP = [
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
   '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]  影响分析',
+  '  locira show <路径> [--history]                     查看记录与历史（折叠后指向归档）',
+  '  locira compact [--keep N]                          世代折叠账本（不改变有效状态）',
   '  locira check [--gate]                             校验依赖约束（--gate：有 error 时退出码 1）',
   '  locira digest                                    输出 C1 文案与哈希（缓存断言用）',
   '  locira help',
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2 }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -34,6 +37,8 @@ function parseArgs(argv) {
     if (a === '--depth') { opts.depth = Number(argv[++i]); continue }
     if (a === '--rank') { opts.rank = argv[++i]; continue }
     if (a === '--json') { opts.json = true; continue }
+    if (a === '--history') { opts.history = true; continue }
+    if (a === '--keep') { opts.keep = Number(argv[++i]); continue }
     if (a === '--index' && argv[i + 1]) { opts.index = argv[++i]; continue }
     if (a.startsWith('--')) continue
     pos.push(a)
@@ -71,6 +76,59 @@ export async function main(argv) {
         contextDigest: summary.contextDigest,
         incremental: summary.incremental,
         buildMs: summary.buildMs,
+      }, null, 2))
+      return 0
+    }
+    if (cmd === 'show') {
+      const target = pos.slice(1).join(' ').trim()
+      if (!target) { console.error('用法：locira show <路径> [--history]'); return 2 }
+      const idx = await loadIndex(indexDir)
+      const entry = idx.files.find((f) => f.path === target)
+      const ledger = await loadLedger(indexDir)
+      const hist = historyOf(ledger.rows, target)
+      const out = {
+        path: target,
+        found: Boolean(entry),
+        record: entry ? { module: entry.module, doc: entry.doc, decls: (entry.decls || []).length, exports: (entry.exports || []).map((d) => d.name), imports: entry.imports } : null,
+        history: hist,
+      }
+      if (pos.includes('--history') || opts.history) console.log(JSON.stringify(out, null, 2))
+      else console.log(JSON.stringify({ ...out, history: hist.slice(-3) }, null, 2))
+      return entry ? 0 : 1
+    }
+    if (cmd === 'compact') {
+      const ledger = await loadLedger(indexDir)
+      const meta0 = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
+      const filesDigest0 = digest(await fsp.readFile(path.join(indexDir, 'files.jsonl'), 'utf8'))
+      const existing = await listArchive(indexDir)
+      const gen = existing.length + 1
+      const effBefore = effectiveRows(ledger.rows)
+      const folded = foldLedger(ledger.rows, { keep: opts.keep ?? 2, gen })
+      const effAfter = effectiveRows(folded.rows)
+      const contextBefore = digest(await fsp.readFile(path.join(indexDir, 'context.md'), 'utf8'))
+      const foldedCopy = { ...folded }
+      if (folded.archivedCount > 0) {
+        await fsp.mkdir(path.join(indexDir, 'archive'), { recursive: true })
+        await fsp.writeFile(path.join(indexDir, folded.archiveFile), serializeLedger(folded.archiveRows), 'utf8')
+        await saveLedger(indexDir, folded.rows)
+      }
+      const filesDigest1 = digest(await fsp.readFile(path.join(indexDir, 'files.jsonl'), 'utf8'))
+      const contextAfter = digest(await fsp.readFile(path.join(indexDir, 'context.md'), 'utf8'))
+      let maxRevPreserved = true
+      for (const [id, r] of effBefore) {
+        const a = effAfter.get(id)
+        if (!a || a.rev !== r.rev) maxRevPreserved = false
+      }
+      console.log(JSON.stringify({
+        ok: true, gen, archived: folded.archivedCount, foldedIds: folded.foldedIds,
+        ledgerRowsBefore: ledger.rows.length, ledgerRowsAfter: folded.rows.length,
+        filesDigestUnchanged: filesDigest0 === filesDigest1,
+        contextDigestUnchanged: contextBefore === contextAfter,
+        contextDigest: meta0.contextDigest ?? null,
+        effectiveBefore: effBefore.size,
+        effectiveAfter: effAfter.size,
+        maxRevPreserved,
+        archiveFile: folded.archivedCount > 0 ? folded.archiveFile : null,
       }, null, 2))
       return 0
     }
@@ -135,6 +193,14 @@ export async function main(argv) {
   } catch (err) {
     console.error('[locira] ' + (err && err.message ? err.message : String(err)))
     return 1
+  }
+}
+
+async function listArchive(indexDir) {
+  try {
+    return (await fsp.readdir(path.join(indexDir, 'archive'))).filter((f) => f.endsWith('.jsonl')).sort()
+  } catch {
+    return []
   }
 }
 
