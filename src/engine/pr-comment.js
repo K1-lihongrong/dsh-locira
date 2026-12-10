@@ -50,3 +50,12 @@ export function formatPrComment({ check = {}, impact = null, meta = {}, title = 
   lines.push('')
   return lines.join('\n')
 }
+
+/** GitHub PR 评论命令参数（纯函数；不触网）。 */
+export function ghPrCommentArgs({ repo, pr } = {}) {
+  const r = String(repo || '').trim()
+  const n = Number(pr)
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r)) throw new Error('--repo 需要 owner/name 形式')
+  if (!Number.isInteger(n) || n <= 0) throw new Error('--pr 需要正整数')
+  return ['pr', 'comment', String(n), '--repo', r, '--body-file', '-']
+}

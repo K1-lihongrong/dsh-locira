@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.33.0 — 2026-12-10（PR 评论投递：dry-run 优先）
+
+- `locira pr-comment --dry-run --repo <owner/name> --pr <N>`：只打印将执行的 `gh` 命令与评论正文，不触网。
+- `locira pr-comment --post --repo <owner/name> --pr <N>`：用已登录的 `gh` 提交 PR 评论（stdin 传 body）；**必须显式 --post**，默认永不投递。
+- 纯函数 `ghPrCommentArgs` 校验 repo/pr；测试 109/109。
+- 说明：DSH forge 层（submitReview）仍未接线；当前用 gh CLI 作为投递通道，等价于"以你的 GitHub 身份发一条 PR 评论"，不涉及 push/merge。
+
+
 ## 0.32.0 — 2026-12-10（真实 provider 缓存 A/B）
 
 - 新增 `scripts/e2e-real.mjs`：同一临时仓库、同一 prompt（依次 read 5 文件再总结），对比 baseline profile 与装插件 profile；从会话日志 `usage` 读 `inputTokens/cacheReadTokens`。

@@ -14,7 +14,8 @@ import { runDoctor } from './engine/doctor.js'
 import { ejectArtifacts } from './engine/eject.js'
 import { loadRepoConfig, setRepoConfig, isReadOnly, isWriteCommand } from './engine/config-file.js'
 import { compareRuns } from './engine/cache-sim.js'
-import { formatPrComment } from './engine/pr-comment.js'
+import { formatPrComment, ghPrCommentArgs } from './engine/pr-comment.js'
+import { spawnSync } from 'node:child_process'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 import { loadDescriptors } from './engine/descriptors.js'
@@ -36,7 +37,7 @@ const HELP = [
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
   '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]  影响分析',
-  '  locira pr-comment [--target <路径>]              生成 PR 评论 markdown（纯函数；投递未接线）',
+  '  locira pr-comment [--target <路径>] [--dry-run|--post --repo <owner/name> --pr <N>]  生成/投递 PR 评论',
   '  locira ci                                         CI 门禁：无变化刷新零 diff + 约束校验（失败退出码 1）',
   '  locira sim [--turns N] [--steps-per-turn M] [--assist inline-b1|tool]  缓存安全仿真（C1 恒定/只追加/预算；非真宿主）',
   '  locira doctor                                    校验产物自洽（meta/digest/账本）',
@@ -82,6 +83,10 @@ function parseArgs(argv) {
     if (a === '--yes') { opts.yes = true; continue }
     if (a === '--read-only') { opts.readOnly = true; continue }
     if (a === '--no-skill') { opts.noSkill = true; continue }
+    if (a === '--post') { opts.post = true; continue }
+    if (a === '--dry-run') { opts.dryRun = true; continue }
+    if (a === '--repo') { opts.repo = argv[++i]; continue }
+    if (a === '--pr') { opts.pr = Number(argv[++i]); continue }
     if (a === '--steps') { opts.steps = Number(argv[++i]); continue }
     if (a === '--turns') { opts.turns = Number(argv[++i]); continue }
     if (a === '--steps-per-turn') { opts.stepsPerTurn = Number(argv[++i]); continue }
@@ -191,7 +196,22 @@ export async function main(argv) {
         const seeds = resolveSeeds(idx.files, target)
         imp = { query: target, ...impact(graph, { files: idx.files, seeds, depth: 2, rank: 'bfs', top: 40, query: target }) }
       }
-      console.log(formatPrComment({ check, impact: imp, meta }))
+      const body = formatPrComment({ check, impact: imp, meta })
+      if (opts.post || opts.dryRun) {
+        let args
+        try { args = ghPrCommentArgs({ repo: opts.repo, pr: opts.pr }) } catch (err) { console.error('投递参数错误：' + err.message); return 2 }
+        const cmdline = 'gh ' + args.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')
+        if (opts.dryRun && !opts.post) {
+          console.log(JSON.stringify({ ok: true, dryRun: true, repo: opts.repo, pr: opts.pr, command: cmdline, bodyBytes: Buffer.byteLength(body, 'utf8'), body }, null, 2))
+          return 0
+        }
+        const r = spawnSync('gh', args, { input: body, encoding: 'utf8' })
+        if (r.error) { console.error('投递失败：' + r.error.message); return 1 }
+        if (r.status !== 0) { console.error('投递失败（gh exit ' + r.status + '）：' + (r.stderr || r.stdout || '').slice(0, 800)); return 1 }
+        console.log(JSON.stringify({ ok: true, posted: true, repo: opts.repo, pr: opts.pr, url: String(r.stdout || '').trim(), bodyBytes: Buffer.byteLength(body, 'utf8') }, null, 2))
+        return 0
+      }
+      console.log(body)
       return 0
     }
     if (cmd === 'sim') {

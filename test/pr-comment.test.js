@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { formatPrComment } from '../src/engine/pr-comment.js'
+import { formatPrComment, ghPrCommentArgs } from '../src/engine/pr-comment.js'
 
 const check = {
   ok: false, ruleCount: 2, activeRuleCount: 1, enforceableRuleCount: 1,
@@ -40,4 +40,10 @@ test('caps long violation lists', () => {
   const many = Array.from({ length: 30 }, (_, i) => ({ ruleId: 'r', from: 'a' + i, to: 'b' + i, severity: 'error' }))
   const t = formatPrComment({ check: { ...check, violations: many, violationCount: 30 }, meta: {} })
   assert.ok(t.includes('另有 18 条'))
+})
+
+test('ghPrCommentArgs validates repo/pr and builds gh args', () => {
+  assert.deepEqual(ghPrCommentArgs({ repo: 'K1-lihongrong/dsh-multiver', pr: 7 }), ['pr', 'comment', '7', '--repo', 'K1-lihongrong/dsh-multiver', '--body-file', '-'])
+  assert.throws(() => ghPrCommentArgs({ repo: 'not-a-repo', pr: 7 }), /owner\/name/)
+  assert.throws(() => ghPrCommentArgs({ repo: 'a/b', pr: 0 }), /正整数/)
 })
