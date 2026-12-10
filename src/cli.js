@@ -2,12 +2,15 @@
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { loadIndex, find, renderPlan, digest } from './engine/search.js'
+import { buildIndex } from './engine/build.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
 const HELP = [
   'locira —— 仓库记忆 CLI',
   '用法：',
+  '  locira init [--root <仓库>] [--out <目录>]       构建/重建索引（默认 <仓库>/.locira）',
+  '  locira refresh                                   同 init（M1 全量重建；M2 起增量）',
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
   '  locira digest                                    输出 C1 文案与哈希（缓存断言用）',
@@ -15,12 +18,14 @@ const HELP = [
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5 }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd() }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--index') { opts.index = argv[++i]; continue }
     if (a === '--top') { opts.top = Number(argv[++i]); continue }
+    if (a === '--root') { opts.root = argv[++i]; continue }
+    if (a === '--out') { opts.out = argv[++i]; continue }
     if (a.startsWith('--')) continue
     pos.push(a)
   }
@@ -35,6 +40,27 @@ export async function main(argv) {
     if (cmd === 'help' || cmd === '--help' || cmd === '-h') { console.log(HELP); return 0 }
     if (cmd === 'digest') {
       console.log(JSON.stringify({ c1: C1_TEXT, hash: C1_HASH, static: !/\d{4}-\d{2}-\d{2}/.test(C1_TEXT) }, null, 2))
+      return 0
+    }
+    if (cmd === 'init' || cmd === 'refresh') {
+      const root = path.resolve(opts.root)
+      const outDir = path.resolve(opts.out || path.join(root, DEFAULTS.indexDir))
+      const summary = await buildIndex({ repoRoot: root, outDir })
+      const filesHash = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))
+      console.log(JSON.stringify({
+        ok: true,
+        root,
+        outDir,
+        files: summary.files,
+        symbols: summary.symbols,
+        modules: summary.modules,
+        declsByLang: summary.declsByLang,
+        langTiers: summary.langTiers,
+        indexBytes: summary.indexBytes,
+        estIndexTokens: summary.estIndexTokens,
+        filesJsonlDigest: filesHash,
+        buildMs: summary.buildMs,
+      }, null, 2))
       return 0
     }
     if (cmd === 'find') {

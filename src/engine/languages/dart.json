@@ -1,0 +1,91 @@
+{
+  "name": "dart",
+  "exts": [
+    "dart"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ],
+    "triple": [
+      "\"\"\"",
+      "'''"
+    ],
+    "raw": [
+      {
+        "prefix": "r",
+        "hashes": false
+      }
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": true,
+  "attributeRe": "^[ \\t]*@",
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^((?:(?:abstract|base|final|interface|sealed|mixin|external|static)\\s+)*)(class|mixin|enum|extension|typedef)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^(?:[A-Za-z_][\\w<>\\[\\],.? ]*?\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*\\([^;{}]*\\)\\s*(?:async\\s*)?(?:=>|\\{)",
+      "kind": "function",
+      "name": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "mixin",
+        "enum",
+        "extension"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+((?:(?:static|final|const|late|var|abstract|override|external|factory)\\s+)*)(?:[A-Za-z_][\\w<>\\[\\],.? ]*?\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*\\([^;{}]*\\)\\s*(?:async\\s*)?(?:=>|\\{)",
+          "kind": "method",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:static|final|const|late|var)\\s+)*)([A-Za-z_][A-Za-z0-9_]*)\\s*(?:=|;)",
+          "kind": "field",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*(?:import|export|part)\\s+['\"]([^'\"]+)['\"]",
+      "name": "$1"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "\\b(?:test|group)\\(\\s*['\"]([^'\"\\n]{1,140})['\"]",
+      "name": "$1"
+    }
+  ]
+}

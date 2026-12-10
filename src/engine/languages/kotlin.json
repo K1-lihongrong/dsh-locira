@@ -1,0 +1,94 @@
+{
+  "name": "kotlin",
+  "exts": [
+    "kt",
+    "kts"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ],
+    "triple": [
+      "\"\"\""
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": false,
+  "visibility": {
+    "open": [
+      "public",
+      "internal"
+    ],
+    "closed": [
+      "private",
+      "protected"
+    ]
+  },
+  "attributeRe": "^[ \\t]*@",
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^((?:(?:public|internal|private|protected|open|abstract|data|sealed|enum|annotation|value|inline|suspend|operator|override|tailrec|external|expect|actual|const|lateinit|vararg|noinline|crossinline)\\s+)*)(fun|class|object|interface|val|var|typealias)\\s+(?:<[^\\n(]*>\\s*)?\\`?([-A-Za-z_][A-Za-z0-9_-]*)\\`?",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "object",
+        "interface"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+(?:(?:public|internal|private|protected)\\s+)?(companion)\\s+object\\b",
+          "kind": "object",
+          "name": "$1",
+          "indent": "any"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|internal|private|protected|open|abstract|override|inline|suspend|operator|const|lateinit|vararg|tailrec|external)\\s+)*)(fun|val|var|class|object|interface)\\s+(?:<[^\\n(]*>\\s*)?\\`?([-A-Za-z_][A-Za-z0-9_-]*)\\`?",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*import\\s+([\\w.]+)",
+      "name": "$1"
+    }
+  ],
+  "testMarkers": [
+    {
+      "re": "^[ \\t]*@(?:Test|ParameterizedTest)\\b",
+      "kind": "fun"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]*(?:fun|val|var)\\s+(test[A-Za-z0-9_]*)\\b",
+      "name": "$1"
+    }
+  ]
+}

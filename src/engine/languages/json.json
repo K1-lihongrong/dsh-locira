@@ -1,0 +1,24 @@
+{
+  "name": "json",
+  "exts": [
+    "json"
+  ],
+  "tier": "c",
+  "scan": true,
+  "blocks": "none",
+  "comments": {
+    "line": [],
+    "block": []
+  },
+  "docMode": "none",
+  "declCap": 8,
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^ {0,2}\"([^\"\\\\]{1,140})\"\\s*:",
+      "kind": "key",
+      "name": "$1",
+      "indent": "any"
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "name": "ruby",
+  "exts": [
+    "rb"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "indent",
+  "comments": {
+    "line": [
+      "#"
+    ],
+    "block": [
+      [
+        "=begin",
+        "=end"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ],
+    "regex": true
+  },
+  "docMode": "comments",
+  "exportedDefault": true,
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^[ \\t]*(class|module)\\s+([A-Z][A-Za-z0-9_:]*)",
+      "kind": "$1",
+      "name": "$2"
+    },
+    {
+      "re": "^[ \\t]*def\\s+(?:self\\.)?([A-Za-z_][A-Za-z0-9_?!]*)",
+      "kind": "method",
+      "name": "$1"
+    },
+    {
+      "re": "^([A-Z][A-Z0-9_]*)\\s*=",
+      "kind": "constant",
+      "name": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "module"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+def\\s+(?:self\\.)?([A-Za-z_][A-Za-z0-9_?!]*)",
+          "kind": "method",
+          "name": "$1",
+          "indent": "any"
+        },
+        {
+          "re": "^[ \\t]+(class|module)\\s+([A-Z][A-Za-z0-9_:]*)",
+          "kind": "$1",
+          "name": "$2",
+          "indent": "any"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*require(?:_relative)?\\s*\\(?\\s*['\"]([^'\"]+)['\"]",
+      "name": "$1"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]*def\\s+(test_[A-Za-z0-9_]+)",
+      "name": "$1"
+    },
+    {
+      "re": "\\b(?:it|describe|context|specify)\\s*\\(?\\s*['\"]([^'\"\\n]{1,140})['\"]",
+      "name": "$1"
+    }
+  ]
+}

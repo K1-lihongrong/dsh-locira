@@ -1,0 +1,100 @@
+{
+  "name": "cpp",
+  "exts": [
+    "cpp",
+    "cc",
+    "cxx",
+    "hpp",
+    "hh",
+    "hxx"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": true,
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^namespace\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "namespace",
+      "name": "$1"
+    },
+    {
+      "re": "^((?:(?:export|inline|static|extern|constexpr|constinit)\\s+)*)(class|struct|union|enum)\\s+(?:class\\s+|struct\\s+)?([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^(?:(?:export|inline|static|extern|constexpr|virtual|explicit)\\s+)*[A-Za-z_][\\w<>\\s,\\*&:]*?\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\([^;{}]*\\)\\s*(?:const\\s*)?(?:noexcept\\s*)?(?:\\{|;|$)",
+      "kind": "function",
+      "name": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "struct",
+        "union",
+        "namespace"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+(?:(?:inline|static|virtual|explicit|constexpr|friend)\\s+)*[A-Za-z_][\\w<>\\s,\\*&:]*?\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\([^;{}]*\\)\\s*(?:const\\s*)?(?:noexcept\\s*)?(?:\\{|;|$)",
+          "kind": "function",
+          "name": "$1",
+          "indent": "any"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|private|protected|static|inline|virtual|mutable)\\s+)*)(?:[A-Za-z_][\\w<>\\s,\\*&:]*?)\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?:=|;)",
+          "kind": "field",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|private|protected|static|inline|virtual)\\s+)*)(class|struct|union|enum)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*#[ \\t]*include[ \\t]+[<\"]([^>\"]+)[>\"]",
+      "name": "$1"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]*TEST(?:_F|_P)?\\s*\\(\\s*[A-Za-z_]\\w*\\s*,\\s*([A-Za-z_]\\w*)",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*TEST_CASE\\s*\\(\\s*\"([^\"]{1,140})\"",
+      "name": "$1"
+    }
+  ]
+}

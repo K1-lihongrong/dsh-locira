@@ -1,0 +1,122 @@
+{
+  "name": "csharp",
+  "exts": [
+    "cs"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ],
+    "raw": [
+      {
+        "prefix": "@",
+        "hashes": false
+      }
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": false,
+  "visibility": {
+    "open": [
+      "public",
+      "internal"
+    ],
+    "closed": [
+      "private",
+      "protected"
+    ]
+  },
+  "attributeRe": "^[ \\t]*\\[",
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^[ \\t]*(namespace)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
+      "kind": "$1",
+      "name": "$2"
+    },
+    {
+      "re": "^((?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|unsafe|file|new)\\s+)*)(class|interface|struct|enum|record)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "interface",
+        "struct",
+        "enum",
+        "record",
+        "namespace"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+((?:(?:public|internal|private|protected|static|async|override|virtual|abstract|sealed|partial|new|extern|unsafe)\\s+)*)(?:[A-Za-z_][\\w<>\\[\\],.? ]*?)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\(",
+          "kind": "method",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:public|internal|private|protected)\\s+)?([A-Z][A-Za-z0-9_]*)\\s*\\(",
+          "kind": "constructor",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|internal|private|protected|static|virtual|override|required|new)\\s+)*)(?:[A-Za-z_][\\w<>\\[\\],.? ]*?)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\{",
+          "kind": "property",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|unsafe|new)\\s+)*)(class|interface|struct|enum|record)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        }
+      ],
+      "bodylessKinds": [
+        "namespace"
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*using\\s+([A-Za-z_][\\w.]*)\\s*;",
+      "name": "$1"
+    }
+  ],
+  "testMarkers": [
+    {
+      "re": "^[ \\t]*\\[(?:Test|TestMethod|Fact|Theory|TestCase)\\b",
+      "kind": "method"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]+(?:public|internal|private|protected)?\\s*(?:static\\s+)?(?:async\\s+)?(?:void|Task|Task<[^>]*>)\\s+(Test[A-Za-z0-9_]*)\\s*\\(",
+      "name": "$1"
+    }
+  ]
+}

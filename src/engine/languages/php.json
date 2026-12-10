@@ -1,0 +1,111 @@
+{
+  "name": "php",
+  "exts": [
+    "php"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//",
+      "#"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": true,
+  "visibility": {
+    "open": [
+      "public"
+    ],
+    "closed": [
+      "private",
+      "protected"
+    ]
+  },
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^[ \\t]*(?:(?:abstract|final|readonly|static)\\s+)*(class|interface|trait|enum)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$1",
+      "name": "$2"
+    },
+    {
+      "re": "^[ \\t]*(?:public|private|protected|static|abstract|final)?\\s*function\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "function",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*(?:const|define)\\s*\\(?\\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "const",
+      "name": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "interface",
+        "trait",
+        "enum"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+((?:(?:public|private|protected|static|abstract|final)\\s+)*)function\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "function",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|private|protected|static|readonly|var)\\s+)*)\\$([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "property",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|private|protected|static|abstract|final)\\s+)*)(class|interface|trait|enum)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*(?:require|require_once|include|include_once)\\s*\\(?\\s*['\"]([^'\"]+)['\"]",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*use\\s+([A-Za-z_][\\w\\\\]*)",
+      "name": "$1"
+    }
+  ],
+  "testMarkers": [
+    {
+      "re": "^[ \\t]*(?:\\*\\s*)?@test\\b",
+      "kind": "function"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "function\\s+(test[A-Za-z0-9_]*)\\s*\\(",
+      "name": "$1"
+    }
+  ]
+}

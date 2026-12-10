@@ -1,0 +1,32 @@
+{
+  "name": "yaml",
+  "exts": [
+    "yaml",
+    "yml"
+  ],
+  "tier": "c",
+  "scan": false,
+  "blocks": "indent",
+  "comments": {
+    "line": [
+      "#"
+    ],
+    "block": []
+  },
+  "docMode": "comments",
+  "declCap": 12,
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^([A-Za-z0-9_][\\w.\\-]*)\\s*:",
+      "kind": "key",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*-[ \\t]+([A-Za-z0-9_][\\w.\\-]*)\\s*:",
+      "kind": "key",
+      "name": "$1",
+      "indent": "any"
+    }
+  ]
+}

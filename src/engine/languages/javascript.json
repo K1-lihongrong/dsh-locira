@@ -1,0 +1,109 @@
+{
+  "name": "javascript",
+  "exts": [
+    "js",
+    "mjs",
+    "cjs"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "'",
+      "\""
+    ],
+    "templates": [
+      "`"
+    ],
+    "regex": true
+  },
+  "docMode": "comments",
+  "visibility": {
+    "open": [
+      "export",
+      "pub",
+      "public",
+      "default"
+    ],
+    "closed": []
+  },
+  "exportedDefault": false,
+  "decl": [
+    {
+      "re": "^((?:(?:export|default|async|declare|public|private|protected|static|final|abstract|readonly|pub|unsafe|extern)\\s+)*)(function|class|const|let|var|interface|type|enum|def|func|struct)\\s+([A-Za-z0-9_$]+)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    }
+  ],
+  "declAnywhere": [
+    {
+      "re": "^[ \\t]+export\\s+((?:(?:default|async|declare|abstract|readonly|static)\\s+)*)(function|class|const|let|var|interface|type|enum|struct)\\s+([A-Za-z0-9_$]+)",
+      "kind": "$2",
+      "name": "$3",
+      "exported": true
+    }
+  ],
+  "nested": [
+    {
+      "open": "^(?:export\\s+)?declare\\s+(?:module|namespace|global)\\b[^{]*\\{",
+      "exported": true,
+      "decl": [
+        {
+          "re": "^[ \\t]+((?:(?:export|default|declare|abstract|readonly|static)\\s+)*)(function|class|const|let|var|interface|type|enum|struct)\\s+([A-Za-z0-9_$]+)",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any"
+        }
+      ]
+    }
+  ],
+  "exportLists": [
+    {
+      "re": "^export\\s+(?:type\\s+)?\\{([\\s\\S]{0,4000}?)\\}",
+      "flags": "gm",
+      "nameRe": "^[A-Za-z0-9_$]+$",
+      "kind": "export"
+    }
+  ],
+  "imports": [
+    {
+      "re": "\\bfrom\\s+['\"]([^'\"\\n]+)['\"]",
+      "name": "$1"
+    },
+    {
+      "re": "\\brequire\\(\\s*['\"]([^'\"\\n]+)['\"]\\s*\\)",
+      "name": "$1"
+    },
+    {
+      "re": "\\bimport\\(\\s*['\"]([^'\"\\n]+)['\"]\\s*\\)",
+      "name": "$1"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "\\b(?:describe|it|test|bench|specify)\\(\\s*'((?:\\\\.|[^'\\\\]){1,200})'",
+      "name": "$1"
+    },
+    {
+      "re": "\\b(?:describe|it|test|bench|specify)\\(\\s*\"((?:\\\\.|[^\"\\\\]){1,200})\"",
+      "name": "$1"
+    },
+    {
+      "re": "\\b(?:describe|it|test|bench|specify)\\(\\s*\\x60((?:\\\\.|[^\\x60\\\\]){1,200})\\x60",
+      "name": "$1"
+    }
+  ]
+}

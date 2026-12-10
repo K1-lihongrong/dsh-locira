@@ -1,0 +1,146 @@
+{
+  "name": "rust",
+  "exts": [
+    "rs"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\""
+    ],
+    "raw": [
+      {
+        "prefix": "r",
+        "hashes": true
+      },
+      {
+        "prefix": "br",
+        "hashes": true
+      },
+      {
+        "prefix": "b",
+        "hashes": false
+      }
+    ],
+    "charLiterals": true
+  },
+  "docMode": "comments",
+  "exportedDefault": false,
+  "visibility": {
+    "open": [
+      "pub"
+    ],
+    "closed": [
+      "pub(crate)",
+      "pub(super)",
+      "pub(self)",
+      "pub(in"
+    ]
+  },
+  "attributeRe": "^[ \\t]*#!?\\[",
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^((?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:(?:const|async|unsafe|default|extern)(?:\\s+\"[^\"]*\")?\\s+)*)fn\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "fn",
+      "name": "$2",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^((?:pub(?:\\s*\\([^)]*\\))?\\s+)?)const\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*[:=]",
+      "kind": "const",
+      "name": "$2",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^((?:(?:unsafe|default)\\s+)*)impl\\b[^{]*?\\bfor\\s+(?:::)?(?:[A-Za-z_][A-Za-z0-9_]*::)*([A-Za-z_][A-Za-z0-9_]*)\\s*(?:<[^{]*)?(?:where\\b[^{]*)?\\{",
+      "kind": "impl",
+      "name": "$2"
+    },
+    {
+      "re": "^((?:(?:unsafe|default)\\s+)*)impl(?:<[^>]*>)?\\s+(?:::)?(?:[A-Za-z_][A-Za-z0-9_]*::)*([A-Za-z_][A-Za-z0-9_]*)\\s*(?:<[^{]*)?(?:where\\b[^{]*)?\\{",
+      "kind": "impl",
+      "name": "$2"
+    },
+    {
+      "re": "^((?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:unsafe\\s+|default\\s+)?)(struct|enum|trait|union|mod|static|type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^macro_rules!\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "macro",
+      "name": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "impl",
+        "trait",
+        "mod"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+((?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:(?:const|async|unsafe|default|extern)(?:\\s+\"[^\"]*\")?\\s+)*)fn\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "fn",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:pub(?:\\s*\\([^)]*\\))?\\s+)?)const\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*[:=]",
+          "kind": "const",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:unsafe\\s+|default\\s+)?)(struct|enum|trait|union|mod|static|type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:unsafe|default)\\s+)*)impl\\b[^{]*?\\bfor\\s+(?:::)?(?:[A-Za-z_][A-Za-z0-9_]*::)*([A-Za-z_][A-Za-z0-9_]*)\\s*(?:<[^{]*)?(?:where\\b[^{]*)?\\{",
+          "kind": "impl",
+          "name": "$2",
+          "indent": "any"
+        }
+      ]
+    }
+  ],
+  "testMarkers": [
+    {
+      "re": "^[ \\t]*#!?\\[(?:[A-Za-z0-9_]+::)*test\\b",
+      "kind": "fn"
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*(?:pub(?:\\s*\\([^)]*\\))?\\s+)?use\\s+(?:::)?((?:[A-Za-z_][A-Za-z0-9_]*)(?:::[A-Za-z_][A-Za-z0-9_]*)*)",
+      "name": "$1"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]*fn\\s+(test_[A-Za-z0-9_]*)",
+      "name": "$1"
+    }
+  ]
+}

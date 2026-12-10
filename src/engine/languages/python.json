@@ -1,0 +1,81 @@
+{
+  "name": "python",
+  "exts": [
+    "py"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "indent",
+  "comments": {
+    "line": [
+      "#"
+    ],
+    "block": []
+  },
+  "strings": {
+    "quotes": [
+      "'",
+      "\""
+    ],
+    "triple": [
+      "\"\"\"",
+      "'''"
+    ]
+  },
+  "docstring": true,
+  "docMode": "comments",
+  "exportedDefault": false,
+  "decl": [
+    {
+      "re": "^(?:async\\s+)?def\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "function",
+      "name": "$1"
+    },
+    {
+      "re": "^class\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "class",
+      "name": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+(?:async\\s+)?def\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "function",
+          "name": "$1",
+          "indent": "any"
+        },
+        {
+          "re": "^[ \\t]+class\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "class",
+          "name": "$1",
+          "indent": "any"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*from\\s+([A-Za-z0-9_.]+)\\s+import",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*import\\s+([A-Za-z0-9_.]+)",
+      "name": "$1"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]*(?:async\\s+)?def\\s+(test_[A-Za-z0-9_]+)",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*class\\s+(Test[A-Za-z0-9_]*)",
+      "name": "$1"
+    }
+  ]
+}

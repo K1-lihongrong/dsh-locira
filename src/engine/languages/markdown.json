@@ -1,0 +1,39 @@
+{
+  "name": "markdown",
+  "exts": [
+    "md"
+  ],
+  "tier": "c",
+  "scan": true,
+  "isDoc": true,
+  "blocks": "none",
+  "comments": {
+    "line": [],
+    "block": [
+      [
+        "<!--",
+        "-->"
+      ]
+    ]
+  },
+  "docMode": "paragraph",
+  "doc": {
+    "frontMatter": "---",
+    "headingRe": "^#{1,6}\\s",
+    "skipBlocks": [
+      "^[#>|\\x60=*\\-_\\s]+$",
+      "^\\x60\\x60\\x60",
+      "^(?:English|中文|日本語)[^|｜\\n]{0,60}[|｜]",
+      "^(?:English|中文|日本語)[^|｜\\n]{0,60}\\]\\("
+    ]
+  },
+  "declCap": 48,
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^(#{1,3})\\s+(.+?)\\s*#*\\s*$",
+      "kind": "heading",
+      "name": "$2"
+    }
+  ]
+}

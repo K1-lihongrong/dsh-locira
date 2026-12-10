@@ -1,0 +1,28 @@
+{
+  "name": "vue",
+  "exts": [
+    "vue"
+  ],
+  "tier": "a",
+  "scan": true,
+  "kind": "container",
+  "blocks": "brace",
+  "comments": {
+    "line": [],
+    "block": [
+      [
+        "<!--",
+        "-->"
+      ]
+    ]
+  },
+  "docMode": "comments",
+  "declCap": 30,
+  "container": {
+    "openRe": "^<script\\b([^>]*)>",
+    "closeRe": "^</script>",
+    "declKind": "script",
+    "labelRe": "\\b(setup)\\b",
+    "inner": "javascript"
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "version": "5.0.0",
+  "schema": "language descriptors consumed by lib/engine.mjs (generic engine; zero language names in engine code)",
+  "tiers": {
+    "a": "descriptor-level: declarations + exports + imports + doc + test titles",
+    "b": "heuristic-level: file entry + suspicious declaration lines (lang_tier=b)",
+    "c": "text-level: headings/keys as declarations"
+  },
+  "fields": {
+    "name": "descriptor name (lowercase identifier)",
+    "exts": "file extensions claimed by this descriptor",
+    "tier": "a | b | c",
+    "scan": "include in the default scan set (text tiers default false)",
+    "blocks": "brace | indent | none (how a declaration body ends)",
+    "comments": "line/block comment markers, blockContinuation",
+    "strings": "quotes/templates/triple/raw/charLiterals used by the stripper",
+    "docMode": "comments | paragraph | none",
+    "docstring": "first triple-quoted statement becomes the file doc",
+    "doc": "paragraph-mode options: frontMatter, headingRe, skipBlocks",
+    "decl": "ordered top-level declaration patterns",
+    "declAnywhere": "patterns also allowed inside blocks (explicit-export style)",
+    "nested": "container/scope blocks: kinds or open regex, plus their decl patterns",
+    "exportLists": "named export lists",
+    "visibility": "open/closed keyword sets used for exported detection",
+    "exportedDefault": "exported value when no visibility keyword matches",
+    "imports": "regex list; name is a capture ref like $1, or values:quoted",
+    "testTitles": "regex list; name is a capture ref like $1",
+    "testMarkers": "attribute/marker line that names the next declaration a test",
+    "declCap": "max declarations per file",
+    "nameMax": "max declaration-name length",
+    "isDoc": "mark this file type as documentation",
+    "kind": "container = file format that embeds another descriptor language"
+  }
+}

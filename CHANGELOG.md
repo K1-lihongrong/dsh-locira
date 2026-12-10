@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-12-10（M1 起步：索引构建）
+
+- 移植索引器：`src/engine/parse.js`（通用引擎，892 行，零语言名）、`descriptors.js`、`languages/*.json`（20 个描述符）、`build.js`（导出 `buildIndex()`）。
+- **确定性构建**：去掉 generatedAt/buildMs 等易变字段；文件按路径排序；排除自有产物目录（`.locira`/`.tmp`/自定义 outDir）；meta 不再含随产物变化的诊断计数。三次构建 files/modules/meta 逐字节一致。
+- **等价性验证**：在 deepseek-harness（18,866 文件）上与实验版索引器对比，文件/符号/模块/各语言声明数**逐项相同**（18,866 / 60,649 / 487）。
+- CLI：`locira init` / `locira refresh`（当前全量重建），输出 filesJsonlDigest 供 CI 零 diff 断言。
+- 测试：16 项通过（新增构建确定性、自索引排除、meta 无易变字段）。
+
 ## 0.1.1 — 2026-12-10（M0 装载）
 
 - 仓库/展示名改为 **dsh-Locira**（npm 包名仍为小写 `dsh-locira`）。

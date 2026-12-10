@@ -1,0 +1,78 @@
+{
+  "name": "c",
+  "exts": [
+    "c",
+    "h"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": true,
+  "visibility": {
+    "open": [],
+    "closed": [
+      "static"
+    ]
+  },
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^((?:(?:static|extern|inline|const|unsigned|signed|long|short|_Noreturn)\\s+)*)(struct|union|enum)\\s+(?:struct\\s+|union\\s+|enum\\s+)?([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^typedef\\s+(?:struct|union|enum)[^;{}]*?\\b([A-Za-z_][A-Za-z0-9_]*)\\s*;",
+      "kind": "typedef",
+      "name": "$1"
+    },
+    {
+      "re": "^typedef\\s+[^;{}]*?\\b([A-Za-z_][A-Za-z0-9_]*)\\s*;",
+      "kind": "typedef",
+      "name": "$1"
+    },
+    {
+      "re": "^((?:(?:static|extern|inline|const|unsigned|signed|long|short|_Noreturn)\\s+)*)(?:[A-Za-z_][A-Za-z0-9_\\s\\*]*?)\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\([^;{}]*\\)\\s*(?:\\{|$)",
+      "kind": "function",
+      "name": "$2",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^((?:(?:static|extern|const)\\s+)*)(?:[A-Za-z_][A-Za-z0-9_\\s\\*]*?)\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?:=|;)",
+      "kind": "variable",
+      "name": "$2",
+      "exportedFrom": "$1"
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*#[ \\t]*include[ \\t]+[<\"]([^>\"]+)[>\"]",
+      "name": "$1"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]*(?:void|int|static\\s+void)\\s+(test_[A-Za-z0-9_]*)\\s*\\(",
+      "name": "$1"
+    }
+  ]
+}

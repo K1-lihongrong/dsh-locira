@@ -1,0 +1,105 @@
+{
+  "name": "java",
+  "exts": [
+    "java"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": false,
+  "visibility": {
+    "open": [
+      "public"
+    ],
+    "closed": [
+      "private",
+      "protected"
+    ]
+  },
+  "attributeRe": "^[ \\t]*@",
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^((?:(?:public|private|protected|abstract|final|static|sealed|non-sealed|strictfp)\\s+)*)(class|interface|enum|record)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "interface",
+        "enum",
+        "record"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+((?:(?:public|private|protected|static|final|abstract|default|synchronized|native)\\s+)*)(?:[A-Za-z_][\\w<>\\[\\],.? ]*?\\s+)?([A-Za-z_][A-Za-z0-9_]*)\\s*\\(",
+          "kind": "method",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:public|private|protected)\\s+)?([A-Z][A-Za-z0-9_]*)\\s*\\(",
+          "kind": "constructor",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|private|protected|static|final|abstract|sealed|non-sealed)\\s+)*)(class|interface|enum|record)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|private|protected|static|final|volatile|transient)\\s+)*)(?:[A-Za-z_][\\w<>\\[\\],.? ]*?)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?:=|;)",
+          "kind": "field",
+          "name": "$2",
+          "indent": "any",
+          "exportedFrom": "$1"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*import\\s+(?:static\\s+)?([\\w.]+)",
+      "name": "$1"
+    }
+  ],
+  "testMarkers": [
+    {
+      "re": "^[ \\t]*@(?:Test|ParameterizedTest|RepeatedTest)\\b",
+      "kind": "method"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]+(?:public\\s+|private\\s+|protected\\s+)?(?:void|boolean|int|String)\\s+(test[A-Za-z0-9_]*)\\s*\\(",
+      "name": "$1"
+    }
+  ]
+}

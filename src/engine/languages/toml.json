@@ -1,0 +1,30 @@
+{
+  "name": "toml",
+  "exts": [
+    "toml"
+  ],
+  "tier": "c",
+  "scan": false,
+  "blocks": "none",
+  "comments": {
+    "line": [
+      "#"
+    ],
+    "block": []
+  },
+  "docMode": "comments",
+  "declCap": 12,
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^\\[([^\\]]{1,120})\\]",
+      "kind": "section",
+      "name": "$1"
+    },
+    {
+      "re": "^([A-Za-z0-9_][\\w.\\-]*)\\s*=",
+      "kind": "key",
+      "name": "$1"
+    }
+  ]
+}

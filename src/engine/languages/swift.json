@@ -1,0 +1,109 @@
+{
+  "name": "swift",
+  "exts": [
+    "swift"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\""
+    ],
+    "triple": [
+      "\"\"\""
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": false,
+  "visibility": {
+    "open": [
+      "public",
+      "open"
+    ],
+    "closed": [
+      "private",
+      "fileprivate",
+      "internal"
+    ]
+  },
+  "attributeRe": "^[ \\t]*@",
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^((?:(?:public|internal|private|fileprivate|open|final|static|class|mutating|nonmutating|override|convenience|required|indirect)\\s+)*)(func|struct|class|enum|protocol|extension|actor|typealias|associatedtype)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^((?:(?:public|internal|private|fileprivate|open|static|lazy|weak|unowned)\\s+)*)(let|var)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    },
+    {
+      "re": "^((?:(?:public|internal|private|fileprivate|open|required|override|convenience|static)\\s+)*)(init|deinit|subscript)\\b",
+      "kind": "initializer",
+      "name": "$2",
+      "exportedFrom": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "struct",
+        "enum",
+        "protocol",
+        "extension",
+        "actor"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+((?:(?:public|internal|private|fileprivate|open|final|static|class|mutating|override|convenience|required|lazy|weak|unowned)\\s+)*)(func|let|var|init|deinit|subscript)\\b(?:[ \\t]+([A-Za-z_][A-Za-z0-9_]*))?",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        },
+        {
+          "re": "^[ \\t]+((?:(?:public|internal|private|fileprivate|open|final|static|indirect)\\s+)*)(struct|class|enum|protocol|actor|typealias)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*import\\s+([A-Za-z_][\\w.]*)",
+      "name": "$1"
+    }
+  ],
+  "testMarkers": [
+    {
+      "re": "^[ \\t]*@Test\\b",
+      "kind": "func"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]*(?:@[A-Za-z_][\\w.]*\\s+)*(?:public\\s+|internal\\s+|private\\s+)?func\\s+(test[A-Za-z0-9_]*)",
+      "name": "$1"
+    }
+  ]
+}

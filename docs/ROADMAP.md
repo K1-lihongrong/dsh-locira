@@ -11,4 +11,5 @@
 
 - ✅ 设计定稿（`docs/DESIGN-v3.md`）
 - 🟡 M0 进行中：C1 静态 + `locira_find`/`locira_status` + `/locira` 中文子命令 + CLI + 13 项单测（含 `promptChangeCount == 0`）
-- 🟡 M0 剩余：真实 profile **激活已验证**；模型级端到端被 CLI 凭据阻塞（见 `docs/M0-STATUS.md`）
+- ✅ M0：真实 profile **激活已验证**；模型级端到端被 CLI 凭据阻塞（见 `docs/M0-STATUS.md`）
+- 🟡 M1：索引构建已移植（`src/engine/{parse,descriptors,build}.js` + 20 描述符），CLI `init/refresh` 可用；**与实验版在 18,866 文件仓库上逐项等价**（18,866/60,649/487）；三次构建字节级确定。剩余：invariants 状态机、V0/V1 渲染、增量刷新、`check`

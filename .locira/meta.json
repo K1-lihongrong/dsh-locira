@@ -1,0 +1,114 @@
+{
+  "builder": "dsh-Locira/src/engine/build.js v3-dsh-locira",
+  "repo": "dsh-Locira",
+  "repoRoot": "E:\\.vibe coding\\dsh-Locira",
+  "commit": "32473f6dbf19cba3ebae3f19c46ba88269c86406",
+  "descriptorVersion": "5.0.0+e495ccf6",
+  "fileCount": 51,
+  "symbolCount": 115,
+  "moduleCount": 6,
+  "indexBytes": 65854,
+  "estIndexTokens": 18815,
+  "langCounts": {
+    "json": 24,
+    "md": 14,
+    "js": 13
+  },
+  "declsByLang": {
+    "md": 87,
+    "js": 115,
+    "json": 179
+  },
+  "langTiers": {
+    "a": [
+      "javascript"
+    ],
+    "b": [],
+    "c": [
+      "json",
+      "markdown"
+    ]
+  },
+  "langTierByExt": {
+    "md": "c",
+    "js": "a",
+    "json": "c"
+  },
+  "containers": [],
+  "scanPolicy": {
+    "textTiers": false,
+    "tierB": false,
+    "descriptorCount": 20,
+    "scannedExtensions": 31
+  },
+  "parsers": {
+    "engine": "lib/engine.mjs (generic; zero language names)",
+    "descriptors": "languages/*.json",
+    "tierB": "heuristic (suspected declarations)"
+  },
+  "scanned": {
+    "candidateFiles": 51,
+    "suffixFilesSeen": 51,
+    "tierBFiles": 0,
+    "sourceBytesIndexed": 172154,
+    "repoTotalBytes": 174739,
+    "repoTotalFiles": 56,
+    "repoSuffixBytes": 172154,
+    "repoSuffixFiles": 51
+  },
+  "excluded": {
+    "total": 0,
+    "filesBySize": 0,
+    "filesMinified": 0,
+    "readErrors": 0,
+    "symlinksSkipped": 0,
+    "skippedByExtension": 5,
+    "prunedDirNames": [
+      ".git",
+      "node_modules",
+      "website",
+      "snapshots",
+      "vendor",
+      "dist",
+      "build",
+      "out",
+      "coverage",
+      ".next",
+      ".locira",
+      ".tmp"
+    ],
+    "maxFileBytes": 524288,
+    "note": "total counts indexed-suffix files dropped by the size/minified/read rules; files inside pruned directories are not enumerated. Files whose extension is outside the scan set are counted in skippedByExtension."
+  },
+  "artifacts": {
+    "files.jsonl": 48303,
+    "symbols.jsonl": 13487,
+    "modules.json": 1134,
+    "meta.json": 2930
+  },
+  "caps": {
+    "docChars": 300,
+    "declsPerFile": 200,
+    "declCapMode": "adaptive",
+    "declCapRule": "min(DECL_CAP, max(30, ceil(lines/8)))",
+    "importsPerFile": 16,
+    "testTitlesPerFile": 30,
+    "headingsPerFile": 48
+  },
+  "budget": {
+    "rule": "estIndexTokens(files.jsonl) <= 3% of repo source tokens (bytes/3.5)",
+    "capPct": 3,
+    "capBytes": 5165,
+    "capTokens": 1476,
+    "filesJsonlBytes": 48303,
+    "filesJsonlTokens": 13801,
+    "repoSourceBytes": 172154,
+    "repoSourceTokens": 49187,
+    "filesJsonlPctOfRepoSourceTokens": 28.06,
+    "exceedsCap": true,
+    "schemaFloorBytes": 10743,
+    "schemaFloorNote": "same rows with every content field emptied (doc null, arrays empty): the row-schema overhead alone; compare with capBytes",
+    "note": "when exceedsCap is true and schemaFloorBytes is already near/above capBytes, the cap is a schema + coverage property, not a granularity problem"
+  },
+  "parseErrors": 0
+}

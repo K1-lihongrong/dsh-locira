@@ -1,0 +1,87 @@
+{
+  "name": "scala",
+  "exts": [
+    "scala",
+    "sc"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\""
+    ],
+    "triple": [
+      "\"\"\""
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": true,
+  "visibility": {
+    "open": [
+      "public"
+    ],
+    "closed": [
+      "private",
+      "protected"
+    ]
+  },
+  "attributeRe": "^[ \\t]*@",
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^((?:(?:private|protected|final|sealed|abstract|implicit|lazy|override|case|inline|opaque|open|transparent)\\s+)*)(class|trait|object|enum|def|val|var|type|given|extension)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$2",
+      "name": "$3",
+      "exportedFrom": "$1"
+    }
+  ],
+  "nested": [
+    {
+      "kinds": [
+        "class",
+        "trait",
+        "object",
+        "enum"
+      ],
+      "decl": [
+        {
+          "re": "^[ \\t]+((?:(?:private|protected|final|sealed|abstract|implicit|lazy|override|case|inline)\\s+)*)(def|val|var|class|trait|object|enum|type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "kind": "$2",
+          "name": "$3",
+          "indent": "any",
+          "exportedFrom": "$1"
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*import\\s+([A-Za-z_][\\w.]*)",
+      "name": "$1"
+    }
+  ],
+  "testMarkers": [
+    {
+      "re": "^[ \\t]*@(?:Test|org\\.scalatest\\.funsuite\\.AnyFunSuite)\\b",
+      "kind": "def"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^[ \\t]*def\\s+(test[A-Za-z0-9_]*)\\b",
+      "name": "$1"
+    }
+  ]
+}

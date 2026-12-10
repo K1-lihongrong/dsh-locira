@@ -1,0 +1,73 @@
+{
+  "name": "go",
+  "exts": [
+    "go"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "brace",
+  "comments": {
+    "line": [
+      "//"
+    ],
+    "block": [
+      [
+        "/*",
+        "*/"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\""
+    ],
+    "templates": [
+      "`"
+    ],
+    "charLiterals": true
+  },
+  "docMode": "comments",
+  "exportedDefault": false,
+  "decl": [
+    {
+      "re": "^func\\s+\\([^)]*\\)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "function",
+      "name": "$1",
+      "exportedByCase": "upper"
+    },
+    {
+      "re": "^func\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "function",
+      "name": "$1",
+      "exportedByCase": "upper"
+    },
+    {
+      "re": "^type\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "type",
+      "name": "$1",
+      "exportedByCase": "upper"
+    },
+    {
+      "re": "^(const|var)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "$1",
+      "name": "$2",
+      "exportedByCase": "upper"
+    }
+  ],
+  "imports": [
+    {
+      "re": "^import\\s*\\(([\\s\\S]*?)\\)",
+      "values": "quoted"
+    },
+    {
+      "re": "^import\\s+(?:[\\w.]+\\s+)?\"([^\"]+)\"",
+      "name": "$1"
+    }
+  ],
+  "testTitles": [
+    {
+      "re": "^func\\s+(Test[A-Za-z0-9_]*|Benchmark[A-Za-z0-9_]*)\\(",
+      "name": "$1"
+    }
+  ]
+}
