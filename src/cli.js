@@ -48,7 +48,7 @@ export async function main(argv) {
     if (cmd === 'init' || cmd === 'refresh') {
       const root = path.resolve(opts.root)
       const outDir = path.resolve(opts.out || path.join(root, DEFAULTS.indexDir))
-      const summary = await buildIndex({ repoRoot: root, outDir })
+      const summary = await buildIndex({ repoRoot: root, outDir, incremental: cmd === 'refresh' })
       const filesHash = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))
       console.log(JSON.stringify({
         ok: true,
@@ -63,6 +63,7 @@ export async function main(argv) {
         estIndexTokens: summary.estIndexTokens,
         filesJsonlDigest: filesHash,
         contextDigest: summary.contextDigest,
+        incremental: summary.incremental,
         buildMs: summary.buildMs,
       }, null, 2))
       return 0

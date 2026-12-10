@@ -14,4 +14,5 @@
 - ✅ M0：真实 profile **激活已验证**；模型级端到端被 CLI 凭据阻塞（见 `docs/M0-STATUS.md`）
 - 🟡 M1：索引构建已移植（`src/engine/{parse,descriptors,build}.js` + 20 描述符），CLI `init/refresh` 可用；**与实验版在 18,866 文件仓库上逐项等价**（18,866/60,649/487）；三次构建字节级确定。
 - ✅ M1 约束层：`src/engine/invariants.js`（状态机 + 审批权 + 依赖规则求值）、`src/engine/render.js`（V0/V1/context.md + digest）、`locira check [--gate]`、`/locira 检查`。
-- ⬜ M1 剩余：增量刷新（manifest 对比 + 只重解析变更文件）
+- ✅ M1（收口）：增量刷新（`.locira/local/manifest.json`，size+mtime 复用）；无变化时 18,866 文件全复用、**产物与全量构建逐字节一致**，耗时 26.6s → **7.0s**。M1 全部完成。
+- ⬜ M2（下一步）：世代折叠（upsert/rekey/fold + 6 项验收）、`impact`（BFS + bestfirst）、`/locira 看/影响`

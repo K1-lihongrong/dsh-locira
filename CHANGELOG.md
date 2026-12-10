@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — 2026-12-10（M1 收口：增量刷新）
+
+- `build.js` 支持增量：`.locira/local/manifest.json`（size+mtime）复用未变更条目，只解析变更/新增；删除文件自动剔除；模块归属每次重算（package.json 变更也正确）。
+- 产物与全量构建**逐字节一致**（files/modules/context）；实测 18,866 文件仓库：全量 26.6s → 增量 **7.0s**（100% 复用、0 解析）。
+- 修复：`moduleOf()` 抽出并复用于增量条目，避免旧归属残留。
+- 测试：27 项通过（新增 manifest、零变更零 diff、改/增/删与全量对账）。
+
 ## 0.3.0 — 2026-12-10（M1 约束层）
 
 - `src/engine/invariants.js`：规则校验 + 状态机（draft/reviewing/approved/superseded/obsolete）+ **审批权**（仅 approved+E 可硬拦）+ 依赖规则求值（相对 import 解析、glob、exempt）。

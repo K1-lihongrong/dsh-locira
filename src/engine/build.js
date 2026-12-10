@@ -154,7 +154,7 @@ async function scan() {
         }
         excluded.tierBFiles++;
       }
-      files.push({ rel: childRel, abs: childAbs, lang: ext, bytes: st.size, tierB: !known });
+      files.push({ rel: childRel, abs: childAbs, lang: ext, bytes: st.size, mtimeMs: st.mtimeMs, tierB: !known });
     }
   }
   await walk(REPO_ROOT, '');
@@ -220,6 +220,53 @@ function parseCargoManifest(text) {
   return { name, description };
 }
 
+/** 由路径推导 pkg 与 module（与 parseAll 原逻辑一致，供增量复用修正）。 */
+function moduleOf(rel, pkgSet) {
+  const dir = dirOf(rel);
+  let pkg = null;
+  let d = dir;
+  for (;;) {
+    if (pkgSet.has(d)) {
+      pkg = d;
+      break;
+    }
+    if (d === '') break;
+    const k = d.lastIndexOf('/');
+    d = k === -1 ? '' : d.slice(0, k);
+  }
+  let modId;
+  if (pkg !== null && pkg !== '') modId = pkg.replace(/^(packages|apps|python|native|benchmarks|scripts)\//, '');
+  else {
+    const seg = rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : '';
+    modId = seg || 'root';
+  }
+  return { pkg: pkg === null ? '' : pkg, module: modId };
+}
+
+/** 读取上一次构建的 entries + manifest（增量刷新用）；缺失返回 null。 */
+async function loadPreviousState(outDir) {
+  const filesPath = path.join(outDir, 'files.jsonl');
+  const manifestPath = path.join(outDir, 'local', 'manifest.json');
+  try {
+    const [raw, mraw] = await Promise.all([fsp.readFile(filesPath, 'utf8'), fsp.readFile(manifestPath, 'utf8')]);
+    const manifest = JSON.parse(mraw);
+    const entries = new Map();
+    for (const line of raw.split('\n')) {
+      const t = line.trim();
+      if (!t) continue;
+      try {
+        const o = JSON.parse(t);
+        if (o && typeof o.path === 'string') entries.set(o.path, o);
+      } catch {
+        /* ignore corrupt line */
+      }
+    }
+    return { entries, manifest };
+  } catch {
+    return null;
+  }
+}
+
 async function parseAll(files, pkgSet) {
   const entries = new Array(files.length);
   const stats = { parseErrors: 0, totalSourceBytes: 0 };
@@ -242,28 +289,12 @@ async function parseAll(files, pkgSet) {
       stats.totalSourceBytes += f.bytes;
       if (text.includes('\r\n')) text = text.replace(/\r\n/g, '\n');
       const dir = dirOf(f.rel);
-      let pkg = null;
-      let d = dir;
-      for (;;) {
-        if (pkgSet.has(d)) {
-          pkg = d;
-          break;
-        }
-        if (d === '') break;
-        const k = d.lastIndexOf('/');
-        d = k === -1 ? '' : d.slice(0, k);
-      }
-      let modId;
-      if (pkg !== null && pkg !== '') modId = pkg.replace(/^(packages|apps|python|native|benchmarks|scripts)\//, '');
-      else {
-        const seg = f.rel.includes('/') ? f.rel.slice(0, f.rel.indexOf('/')) : '';
-        modId = seg || 'root';
-      }
+      const { pkg, module: modId } = moduleOf(f.rel, pkgSet);
       const desc = ds.byExt.get(f.lang);
       const tier = desc ? tierOfDesc(desc) : 'b';
       const entry = {
         path: f.rel,
-        pkg: pkg === null ? '' : pkg,
+        pkg,
         module: modId,
         dir,
         lang: f.lang,
@@ -417,9 +448,42 @@ for (const mf of manifests) {
 }
 log('package dirs:', pkgSet.size, 'cargo manifests:', cargoMeta.size);
 
-const { entries, stats } = await parseAll(files, pkgSet);
+// 增量：复用未变更文件的条目，只重解析变更/新增文件
+const prev = options.incremental ? await loadPreviousState(OUT_DIR) : null;
+const reusedEntries = [];
+const toParse = [];
+let deletedCount = 0;
+if (prev) {
+  const nextPaths = new Set(files.map((f) => f.rel));
+  for (const f of files) {
+    const m = prev.manifest?.files?.[f.rel];
+    const e = prev.entries.get(f.rel);
+    if (m && e && m.size === f.bytes && m.mtimeMs === Math.round(f.mtimeMs)) reusedEntries.push(e);
+    else toParse.push(f);
+  }
+  for (const p of prev.entries.keys()) if (!nextPaths.has(p)) deletedCount++;
+} else {
+  toParse.push(...files);
+}
+const { entries: parsedEntries, stats } = await parseAll(toParse, pkgSet);
+const entries = [...reusedEntries, ...parsedEntries];
 entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-log('parsed:', entries.length, 'errors:', stats.parseErrors, 'sourceBytes:', stats.totalSourceBytes);
+// 模块归属每次重算，避免 package.json 变化后复用条目残留旧归属
+for (const e of entries) {
+  const { pkg, module: mod } = moduleOf(e.path, pkgSet);
+  e.pkg = pkg;
+  e.module = mod;
+}
+stats.totalSourceBytes = files.reduce((a, f) => a + f.bytes, 0);
+const incrementalStats = {
+  enabled: Boolean(prev),
+  scanned: files.length,
+  reused: reusedEntries.length,
+  parsed: parsedEntries.length,
+  deleted: deletedCount,
+  prevFiles: prev ? prev.entries.size : 0,
+};
+log('parsed:', entries.length, 'reused:', incrementalStats.reused, 'parsedNew:', incrementalStats.parsed, 'deleted:', incrementalStats.deleted, 'errors:', stats.parseErrors);
 
 const pkgMeta = new Map();
 for (const e of entries) if (e.pkgDoc) pkgMeta.set(e.dir, e.pkgDoc);
@@ -570,11 +634,23 @@ for (let pass = 0; pass < 3; pass++) {
 const buildMs = Date.now() - t0;
 
 await fsp.mkdir(OUT_DIR, { recursive: true });
+await fsp.mkdir(path.join(OUT_DIR, 'local'), { recursive: true });
 await fsp.writeFile(path.join(OUT_DIR, 'files.jsonl'), filesJsonl);
 if (emitSymbols) await fsp.writeFile(path.join(OUT_DIR, 'symbols.jsonl'), symbolsJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'modules.json'), modulesJson);
 await fsp.writeFile(path.join(OUT_DIR, 'meta.json'), serializeMeta(meta));
 await fsp.writeFile(path.join(OUT_DIR, 'context.md'), ctxRendered.text);
+// 本机增量状态（不提交；克隆后首次 refresh 走全量）
+const manifest = {
+  schemaVersion: 1,
+  files: Object.fromEntries(
+    files
+      .slice()
+      .sort((a, b2) => (a.rel < b2.rel ? -1 : a.rel > b2.rel ? 1 : 0))
+      .map((f) => [f.rel, { size: f.bytes, mtimeMs: Math.round(f.mtimeMs) }]),
+  ),
+};
+await fsp.writeFile(path.join(OUT_DIR, 'local', 'manifest.json'), JSON.stringify(manifest) + '\n');
 
 const summary = {
     ok: true,
@@ -593,6 +669,7 @@ const summary = {
     descriptorVersion,
     buildMs,
     contextDigest: ctxRendered.digest,
+    incremental: incrementalStats,
     invariants: { exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },
     excluded,
     parseErrors: stats.parseErrors,
