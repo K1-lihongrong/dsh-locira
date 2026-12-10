@@ -432,7 +432,7 @@ export function apply(ctx: Context, config: Config) {
 | 一页交接 | `src/engine/progress.js` | ✅ |
 | 规则审批 / 脚手架 / 可读说明 | `rules.js` / `readme.js` | ✅ 人审不可绕过 |
 | doctor / eject | `doctor.js` / `eject.js` | ✅ |
-| CLI 全家桶 | `src/cli.js` | ✅ 16 个子命令 |
+| CLI 全家桶 | `src/cli.js` | ✅ 18 个子命令 |
 | 插件 C1 / C2 / C3 | `src/runtime/create.js` | ✅ 单测 + 仿真；🟡 真宿主待 API key |
 | C4 变更失效提醒 | `src/runtime/create.js` | ✅ inline 模式，一次一条 |
 | C5 硬拦 | `src/engine/guard.js` + `runtime` | ✅ deny/block/warn + fail-open；默认关 |

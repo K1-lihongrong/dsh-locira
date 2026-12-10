@@ -1,0 +1,39 @@
+# 已知边界（v0.20.0）
+
+> 这份文档存在的目的：不让"测试全绿"被误读成"什么都能做"。
+> 每条都写清「边界是什么、为什么、怎么解除」。
+
+## A. 未验证（环境阻塞，不是代码问题）
+
+| # | 边界 | 现状 | 解除方式 |
+|---|---|---|---|
+| A1 | **真宿主缓存 e2e 未执行** | `scripts/e2e-real-host.mjs` 就绪（缺 key 时退出码 2）；`locira sim` 只证明逻辑契约（C1 恒定/只追加/前缀链/预算/C4），**不证明宿主真实行为** | 设 `DEEPSEEK_API_KEY` 后 `npm run e2e` |
+| A2 | **forge PR 投递未接线** | `locira pr-comment` 生成器已测；`ctx.forge` 是 provider-neutral 注册表（experimental），需要 PR 上下文 + GitHub provider 凭据 | 接入 GitHub provider 后在 PR 事件里调用生成器 |
+| A3 | **真实任务中断续跑试点未做** | 交接 pilot 因三臂互相越界读取而无效（见实验记录）；一页 progress 的"省多少 token"没有真实数据 | 在真实任务中断点写 `progress.md`，换会话继续并记录 |
+
+## B. 能力边界（设计如此）
+
+| # | 边界 | 说明 |
+|---|---|---|
+| B1 | C5 guard 只做 import 文本启发式 | 只看 edit 的 `new_string` 里出现的 import；不重算全图、不做语义分析；**fail-open**（不确定就放行）；默认关 |
+| B2 | Rust 索引是声明级 | `impl` 的 trait 归属、`#[derive(...)]` 列表、`#[tauri::command]`、`generate_handler![]`、`extern "C"` 块、宏体分支**不索引**；`crate::` 解析用"最近 src 目录"启发式 |
+| B3 | Vue 只索引 `<script>` | template 里的组件/事件/标签不索引 |
+| B4 | 语义层默认关闭 | 端到端实验两次为负（6→4/20），只作为研究资产；开启也只允许影响清单召回，不得影响切片排序 |
+| B5 | 不承诺"读懂系统" | 只做结构化事实（模块/符号/关系）与约束；概览叙事类收益已被论文否定 |
+| B6 | 交叉语言能力 = 解析成熟度 | 8 语言探针 100%，但 Rust/Java/C# 有已知边界；新增语言 = 加描述符，不改引擎 |
+| B7 | 跨仓库命中不稳定 | 成本稳定（6–7% of grep）；repo2 命中 4/20（弱于 grep 5/20）；归因于索引成熟度 × 仓库规模 × 语言错位，未完全分离 |
+
+## C. 运维边界
+
+| # | 边界 | 说明 |
+|---|---|---|
+| C1 | 增量刷新依赖本机 manifest | `.locira/local/manifest.json` 不提交；克隆后首次 `refresh` 自动全量 |
+| C2 | 折叠不改有效状态 | `locira compact` 只动账本与 archive；`.locira/files.jsonl` / `context.md` / `progress.md` 的 digest 必须不变（有断言） |
+| C3 | 索引体积 | 18,866 文件全量 32MB；**只提交 files+modules+meta = 15.1% of source tokens**；小仓库因 per-file 固定开销比例更高（实测 37–59%） |
+| C4 | eject 有备份 | `--yes` 才执行；先复制到 `.locira-backup-<时间>` 再删除；删除后索引可由 `init` 重建，但 **F/S 语义层不可自动重建**（需模型重写） |
+| C5 | 插件不写宿主配置 | 卸载即净；禁用（`LOCIRA_DISABLED=1`）零注入、零工具 |
+
+## D. 一致性说明
+
+- 本文与 `DESIGN-v3.md` §11.2 的实现状态表、`ROADMAP.md`、`M0-STATUS.md` 应保持一致；改代码时同步更新。
+- 测试数字：90 项（`node --test`）；CLI 18 个子命令。
