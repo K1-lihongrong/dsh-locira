@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0 — 2026-12-10（C5：预编辑守卫）
+
+- 契约确认：`fs/edit-intent(target, actor, next)` 的 actor 即 ToolExecution（含 `args.file_path/old_string/new_string`），可对编辑内容做真实判定。
+- `src/engine/guard.js`：从 new_string 抽 import（JS/TS/Py/Rust/C/#include），解析相对路径，匹配 **approved + E** 的依赖规则；**fail-open**（不确定就放行）。
+- 运行时：`guard.mode=deny` 抛错阻止；`block` 在 post-execute 把编辑结果标失败并给纠正反馈；`warn` 追加一条提醒；默认 `guard.enabled=false`。
+- 测试：81 项通过（新增 import 抽取、approved/E 门控、exempt、deny/warn/block、fail-open、开关）。
+
 ## 0.14.0 — 2026-12-10（C4：变更失效提醒）
 
 - inline 模式下首个 `agent/pre-step` 建立基线（`invariants.json` digest + `meta.filesJsonlDigest`）。

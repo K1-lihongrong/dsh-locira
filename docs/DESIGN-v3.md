@@ -435,7 +435,7 @@ export function apply(ctx: Context, config: Config) {
 | CLI 全家桶 | `src/cli.js` | ✅ 16 个子命令 |
 | 插件 C1 / C2 / C3 | `src/runtime/create.js` | ✅ 单测 + 仿真；🟡 真宿主待 API key |
 | C4 变更失效提醒 | `src/runtime/create.js` | ✅ inline 模式，一次一条 |
-| C5 硬拦 | — | ⬜ 契约已知，需 edit 内容可达性 |
+| C5 硬拦 | `src/engine/guard.js` + `runtime` | ✅ deny/block/warn + fail-open；默认关 |
 | forge PR 评论 | — | ⬜ |
 | 真实任务试点 | — | ⬜ |
 

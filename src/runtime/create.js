@@ -10,6 +10,7 @@ import { loadInvariantsFile, evaluateDependencyRules, summarize } from '../engin
 import { buildDependencyGraph, resolveSeeds, impact, renderImpact, aggregateByModule } from '../engine/impact.js'
 import { renderV0, renderV1, digest as renderDigest } from '../engine/render.js'
 import { loadLedger, historyOf } from '../engine/ledger.js'
+import { checkEdit, guardMessage } from '../engine/guard.js'
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
 export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
@@ -32,7 +33,7 @@ export function createRuntime({ defineTool, createUserMessage }) {
         loadPromise: null,
         modules: null,
         invariants: null,
-        session: { nudged: false, injected: new Map(), tokens: 0 },
+        session: { nudged: false, injected: new Map(), tokens: 0, pendingGuard: [] },
       }
 
       // 命令始终注册：即便禁用，也要能告诉用户"已禁用"以及怎么恢复。
@@ -47,6 +48,28 @@ export function createRuntime({ defineTool, createUserMessage }) {
 
       // C1：唯一的前缀层注入，静态文案，只注册一次。
       ctx.systemPrompt.section({ name: 'locira', order: 60, text: C1_TEXT })
+
+      // C5：预编辑守卫（只对 approved+E；deny 直接抛错，warn/block 进 post-execute）
+      if (config.guard.enabled) {
+        ctx.on('fs/edit-intent', async (target, actor, next) => {
+          try {
+            const loaded = await ensureIndex(state, config);
+            if (loaded.error) return next();
+            const args = actor && actor.args ? actor.args : {};
+            const abs = target && (target.displayPath || target.path) ? String(target.displayPath || target.path) : ''
+            const rel = abs ? path.relative(path.dirname(path.resolve(config.indexDir)), abs).replace(/\\/g, '/') : String(args.file_path || '').replace(/\\/g, '/')
+            const added = String(args.new_string || '')
+            const violation = checkEdit({ rules: state.invariants?.rules || [], filePath: rel, addedText: added })
+            if (!violation) return next();
+            if (config.guard.mode === 'deny') throw new Error(guardMessage(violation));
+            state.session.pendingGuard.push({ mode: config.guard.mode, violation });
+            return next();
+          } catch (err) {
+            if (err && /违反约束/.test(String(err.message))) throw err;
+            return next(); // fail-open
+          }
+        });
+      }
 
       // C2：inline-b1 模式下，每 turn 首步（step===1）注入 V0（≤240 token；hash 去重，最多每 3 个 turn 重注一次）
       if (config.assist === 'inline-b1') {
@@ -91,6 +114,15 @@ export function createRuntime({ defineTool, createUserMessage }) {
           if (!state.session.nudged && config.inject.nudgeOncePerSession) {
             state.session.nudged = true;
             extras.push(makeUserMessage('[locira] 本仓有仓库记忆：可用 locira_find 定位（清单 ≈1KB），locira_status 看索引状态；规则见 .locira/invariants.json。'))
+          }
+          // C5 后置：warn 追加提醒 / block 标失败并给纠正反馈
+          const guardNote = exec && exec.name === 'edit' && state.session.pendingGuard.length > 0 ? state.session.pendingGuard.shift() : null
+          if (guardNote && config.guard.enabled) {
+            const text = guardMessage(guardNote.violation)
+            if (guardNote.mode === 'block') {
+              return { kind: 'block', feedback: [{ type: 'text', text: text + '；本次编辑已执行但被标记失败，请撤销或改用合规实现。' }], additionalContexts: decision.additionalContexts || [] }
+            }
+            extras.push(makeUserMessage(text))
           }
           // 读后注入 V1
           const touched = touchedPath(exec);
