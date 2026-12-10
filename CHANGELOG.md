@@ -7,6 +7,9 @@
 - **未初始化引导（L1）**：未初始化仓库首次 pre-step 注入一次性 nudge（约 40 token），引导 Agent 用 ask_user_question 询问用户，不自动初始化。
 - **工具/命令可操作**：`locira_find`/`locira_status`/`/locira 状态` 在未初始化时返回「发送 /locira 初始化」而非报错。
 - 测试：119/119（新增 activation 4 项）；真宿主 mock e2e 增加 `unmanaged` 场景（nudge 恰好一次、repo 不被写）。
+- **L2 客户端 chip（MVP）**：`src/client.js` 在 `conversation.composer.dock`（order 1）显示 `locira · 未启用/已索引`；点击展开 `conversation.input.dock` 面板（未启用时一键复制 `/locira 初始化`）。
+- host 侧新增 `locira` session projection（known/root/indexed/files）。
+- 测试 121/121（新增 client 槽位注册、projection 注册 2 项）。
 - 文档：DESIGN-v3 §16 激活设计。
 
 ## 0.34.1 — 2026-12-10（Trusted Publishing）

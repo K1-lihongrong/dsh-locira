@@ -577,8 +577,8 @@ export function apply(ctx: Context, config: Config) {
 |---|---|---|---|
 | L0 修正 | Agent | C1 中性化；`/locira 初始化`；工具在未初始化时返回可操作提示 | ✅ 已实现 |
 | L1 引导 | Agent→人 | 未初始化仓库首次 pre-step 注入一次性 nudge（约 40 token），引导 Agent 用 `ask_user_question` 询问是否初始化 | ✅ 已实现 |
-| L2 可见 | 人 | 客户端插件：composer 底部状态行右侧一格 `locira · 未启用/已索引`，点击展开面板（初始化/刷新/统计） | 🚧 设计中 |
-| L3 价值 | 人 | 本会话调用次数/命中/估算节省，并进 L2 面板，不做独立命令 | 🚧 跟随 L2 |
+| L2 可见 | 人 | 客户端插件：composer 底部状态行右侧一格 `locira · 未启用/已索引`，点击展开面板（当前为「复制 /locira 初始化」；直接 RPC 按钮待接） | ✅ MVP |
+| L3 价值 | 人 | 本会话调用次数/命中/估算节省，并进 L2 面板，不做独立命令 | 🚧 计划 |
 
 ### 16.2 关键实现（L0/L1）
 
@@ -595,7 +595,9 @@ DSH 客户端插件可注册槽位（先例：`dsh-status-turbo`）：
 - 展开面板：`conversation.input.dock`（composer 上方通栏），收起时返回 null；
 - 数据：host 半片提供 session projection（`v/已索引/模块数/耗时`）；client 半片用 `props.useProjection()` 读取；
 - 文案：`locira · 未启用` / `locira · 已索引 0.3s`；点击展开：初始化按钮、刷新、本会话统计；
-- 打包：`package.json` 增加 `dsh.client`（platform web），导出 `./client`，宿主侧保持现有 cordis.patch。
+- 打包：`package.json` 增加 `dsh.client`（platform web），导出 `./client`，宿主侧保持现有 cordis.patch；
+- **已实现 MVP**：`src/client.js` 注册两个槽位条目；host 侧 `src/runtime/create.js` 注册 `locira` 投影（wire: known/root/indexed/files，数据来自 pre-step 探测）。面板当前提供「复制 /locira 初始化」——真正的一键初始化需要宿主→客户端的动作 RPC，留待下一版。
+- 已知限制：装/升级插件后需重启 DSH 才出现 chip；会话第一步之前显示「检测中」。
 
 ### 16.4 验收
 

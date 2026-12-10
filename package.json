@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/index.js",
     "./engine": "./src/engine/index.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./client": "./src/client.js"
   },
   "files": [
     "src",
@@ -28,11 +29,14 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
     }
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/index.js && node --check src/cli.js && node --check src/runtime/create.js && node --check src/engine/build.js && node --check src/engine/invariants.js && node --check src/engine/impact.js && node --check src/engine/guard.js",
+    "check": "node --check src/index.js && node --check src/cli.js && node --check src/runtime/create.js && node --check src/engine/build.js && node --check src/engine/invariants.js && node --check src/engine/impact.js && node --check src/engine/guard.js && node --check src/client.js && node --check src/runtime/init.js",
     "sim": "node bin/locira.js sim --index test/fixtures/tiny",
     "e2e": "node scripts/e2e-real.mjs",
     "doctor": "node bin/locira.js doctor",

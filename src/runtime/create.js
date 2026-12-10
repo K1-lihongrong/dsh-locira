@@ -33,6 +33,8 @@ export function createRuntime({ defineTool, createUserMessage }) {
     apply(ctx, rawConfig) {
       const config = normalizeConfig(rawConfig)
       const makeUserMessage = (text) => createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+      // L2：客户端 chip 的数据源（sessionId → { root, indexed, files }）；投影 wire 读取它。
+      const activationViews = new Map()
       const state = {
         config,
         promptHash: C1_HASH,
@@ -167,12 +169,41 @@ export function createRuntime({ defineTool, createUserMessage }) {
         })
       }
 
+      // L2：注册 locira 投影（客户端 composer chip 用）；服务缺失时静默降级，不影响插件本体。
+      if (typeof ctx.inject === 'function') {
+        ctx.inject(['sessionProjections'], (pctx) => {
+          const service = pctx && pctx.sessionProjections
+          if (!service || typeof service.register !== 'function') return
+          const passthrough = { parse: (v) => v }
+          try {
+            service.register({
+              key: 'locira',
+              stateVersion: 1,
+              stateSchema: { parse: (v) => { if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new TypeError('locira projection state'); return v } },
+              init: (header) => ({ sessionId: header && header.sessionId ? String(header.sessionId) : '' }),
+              apply: (prev) => ({ sessionId: prev && prev.sessionId ? prev.sessionId : '' }),
+              wire: {
+                viewSchema: passthrough,
+                view: (prev) => {
+                  const v = prev && prev.sessionId ? activationViews.get(prev.sessionId) : null
+                  return v ? { known: true, root: v.root, indexed: v.indexed, files: v.files } : { known: false }
+                },
+              },
+            })
+          } catch {
+            /* 投影注册失败只影响 chip，不影响 C1/C3/C5 */
+          }
+        })
+      }
+
       // L1：未初始化仓库的一次性引导（append-only；每个仓库根一次；不自动初始化）
       {
         ctx.on('agent/pre-step', async (payload, next) => {
           const decision = await next()
           if (!decision || decision.kind === 'reject') return decision
           const loaded = await ensure(payload && payload.agent)
+          const sessId = payload && payload.agent && payload.agent.session && (payload.agent.session.id || payload.agent.session.sessionId)
+          if (sessId) activationViews.set(String(sessId), { root: loaded.cfg.root, indexed: loaded.error === null, files: loaded.index ? loaded.index.n : 0 })
           if (loaded.error !== UNINITIALIZED) return decision
           const root = loaded.cfg.root
           if (state.nudgedRoots.has(root)) return decision

@@ -99,3 +99,20 @@ test('/locira 初始化 建索引，之后状态与检索可用', async () => {
   assert.ok(res.text.includes('src/a.js'), res.text)
   fs.rmSync(root, { recursive: true, force: true })
 })
+
+test('L2：注册 locira 投影（wire.view 默认 known=false）', async () => {
+  const root = tmpRepo()
+  const r = makeCtx(root)
+  let def = null
+  r.ctx.inject = (names, cb) => cb({ sessionProjections: { register(d) { def = d } } })
+  runtime.apply(r.ctx, { indexDir: path.join(root, '.locira'), assist: 'tool' })
+  assert.ok(def, 'projection registered')
+  assert.equal(def.key, 'locira')
+  assert.equal(def.stateVersion, 1)
+  const state = def.init({ sessionId: 'sess-1' })
+  assert.equal(state.sessionId, 'sess-1')
+  const next = def.apply(state, { type: 'x' })
+  const view = def.wire.view(next)
+  assert.equal(view.known, false)
+  fs.rmSync(root, { recursive: true, force: true })
+})
