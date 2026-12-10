@@ -1,13 +1,8 @@
-# locira CI：npm 发布后可把 workflow_dispatch 改成 pull_request
-# 用法：发布后启用 pull_request 触发，或在 Actions 页手动 Run workflow
+# locira CI：PR 上构建索引 + 无变化刷新断言 + 约束门禁
 name: locira
 on:
+  pull_request:
   workflow_dispatch:
-    inputs:
-      gate:
-        description: '违规时是否失败（true/false）'
-        required: false
-        default: 'true'
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -17,8 +12,10 @@ jobs:
         with:
           node-version: '22'
       - name: Install locira
-        run: npm i -D dsh-locira
+        run: npm i -D dsh-locira@0.34.0
+      - name: Build index
+        run: npx locira init --root . --no-skill
       - name: Zero-diff refresh
-        run: npx locira ci --root .
+        run: npx locira ci --index .locira --root .
       - name: Constraint gate
         run: npx locira check --root . --gate

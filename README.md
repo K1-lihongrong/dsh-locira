@@ -2,11 +2,11 @@
 
 > 一个独立的 DeepSeek Harness 插件：给编码 Agent 提供**渐进式仓库记忆**（低成本定位 → 最小读取 → 可选约束执行）。
 >
-> 状态：**v0.34.0（public beta）**。仓库：https://github.com/K1-lihongrong/dsh-locira 。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B（96.62%→96.78%）、PR 评论投递实测；待办：npm 发布（需登录）、DSH forge 层接线、真实团队仓库试点。
+> 状态：**v0.34.0（public beta）**。GitHub：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira 。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B（96.62%→96.78%）、PR 评论投递实测、npm 发布。待办：DSH forge 层接线、真实团队仓库试点。
 
 给编码 Agent 的**渐进式仓库记忆**：用尽可能少的上下文，拿到当前这一步真正需要的仓库信息。
 
-> 状态：**v0.34.0（public beta）**。仓库：https://github.com/K1-lihongrong/dsh-locira 。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B（96.62%→96.78%）、PR 评论投递实测；待办：npm 发布（需登录）、DSH forge 层接线、真实团队仓库试点。
+> 状态：**v0.34.0（public beta）**。GitHub：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira 。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B（96.62%→96.78%）、PR 评论投递实测、npm 发布。待办：DSH forge 层接线、真实团队仓库试点。
 > 设计文档：[docs/DESIGN-v3.md](docs/DESIGN-v3.md)（含实测数据与验收标准）｜上手：[docs/QUICKSTART.md](docs/QUICKSTART.md)｜落地：[docs/ADOPTION.md](docs/ADOPTION.md)｜边界：[docs/BOUNDARIES.md](docs/BOUNDARIES.md)
 
 ## 一句话
@@ -26,10 +26,10 @@
 ## 安装
 
 ```powershell
-# npm 发布后（推荐）：
+# 推荐（npm）：
 dsh plugin --profile <你的 profile> add dsh-locira
 
-# npm 发布前，可直接从 GitHub 安装：
+# 或直接从 GitHub 安装：
 dsh plugin --profile <你的 profile> add github:K1-lihongrong/dsh-locira
 
 # 只想用 CLI
