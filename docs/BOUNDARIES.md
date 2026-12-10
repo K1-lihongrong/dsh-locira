@@ -44,4 +44,4 @@
 ## D. 一致性说明
 
 - 本文与 `DESIGN-v3.md` §11.2 的实现状态表、`ROADMAP.md`、`M0-STATUS.md` 应保持一致；改代码时同步更新。
-- 测试数字：**112** 项（`node --test`，含 3 项文档漂移守卫，见 `test/docs-sync.test.js`）；CLI 19 个子命令。
+- 测试数字：**115** 项（`node --test`，含 3 项文档漂移守卫 `test/docs-sync.test.js` 与 3 项会话统计守卫 `test/alpha-log.test.js`）；CLI 19 个子命令。

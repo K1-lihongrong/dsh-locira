@@ -11,7 +11,7 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 - 仓库：E:\.vibe coding\dsh-Locira，分支 main，工作区干净，与 origin/main 同步；
 - 版本：package.json **v0.34.1**；npm latest = **0.34.1**（`npm view dsh-locira version`）；
 - 公开仓库：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira ；
-- 测试：node --test **112/112**；npm run check 通过；
+- 测试：node --test **115/115**；npm run check 通过；
 - 真宿主 e2e：npm run e2e:mock 矩阵全 PASS（tool×3 / inline-b1 / guard-deny / guard-warn / c4 / readV1）；
 - 真实 provider 缓存 A/B：**96.62% → 96.78%**（装插件不降），system 消息均 1 条（`npm run e2e`）；
 - 三仓 dogfood：deepseek-harness（18,866 文件）、自身（72）、Rust dsh-multiver（206）。
@@ -50,6 +50,7 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 | src/cli.js | 19 个子命令 |
 | scripts/e2e-mock-host.mjs | 真宿主 mock e2e 矩阵（无需 key） |
 | scripts/e2e-real.mjs | 真实 provider 缓存 A/B（需 DEEPSEEK_API_KEY） |
+| scripts/alpha-log.mjs | 真实任务试用记录：从会话日志自动抽用量，追加 `docs/alpha-log.jsonl`（`npm run alpha-log`） |
 | docs/BOUNDARIES.md | 已知边界（先读这个再判断能不能上） |
 | docs/RELEASING.md | 维护者发版流程（Trusted Publishing） |
 
@@ -68,7 +69,7 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 
 ## 4. 下一步候选（按价值）
 
-1. **真实仓库 alpha**：按 `docs/ADOPTION.md` 选一个团队仓库做首周（只读观察 → inline-b1 → guard.warn），拿真实使用数据（同时可回答 A3 的交接收益问题）。
+1. **真实仓库 alpha**：按 `docs/ADOPTION.md` 选一个团队仓库做首周（只读观察 → inline-b1 → guard.warn），拿真实使用数据（同时可回答 A3 的交接收益问题）。记数据不用手填：`npm run alpha-log -- add --task "<任务>"`（同一任务可用 `--arm baseline` 记对照臂），汇总看 `npm run alpha-log -- summary`；详见 ADOPTION §5.1。
 2. **DSH forge 层接线**（可选，优先级低）：读 `dsh-experimental-forge-session` 拿 ChangeRequestRef，得到 headSha 后调 `submitReview(ref, {headSha, kind: "review", event: "commented", body: <pr-comment 输出>, comments: []})`；当前 gh 通道已够用。
 3. **Rust 声明级索引增强**：`impl Trait for Type` 的 trait 归属、`#[derive(...)]`、`#[tauri::command]`（B2）；需动 decl 记录结构 → 先定 schema 再改。
 4. **JS 描述符补裸 import**：改 `languages/javascript.json` 后需全量重建索引（产物 digest 会变）。
@@ -79,7 +80,7 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 ~~~powershell
 cd "E:\.vibe coding\dsh-Locira"
 npm run check
-npm test                      # 112/112
+npm test                      # 115/115
 $env:DSH_HOME = "E:\.LLM-AGENTS\deepseek-harness\homes\i1"
 npm run e2e:mock              # 真宿主 mock 矩阵，全 PASS
 # 真实 provider（需 key）

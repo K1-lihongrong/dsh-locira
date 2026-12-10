@@ -37,6 +37,7 @@
     "e2e": "node scripts/e2e-real.mjs",
     "doctor": "node bin/locira.js doctor",
     "e2e:mock": "node scripts/e2e-mock-host.mjs",
+    "alpha-log": "node scripts/alpha-log.mjs",
     "prepublishOnly": "npm run check && node --test"
   },
   "license": "MIT",

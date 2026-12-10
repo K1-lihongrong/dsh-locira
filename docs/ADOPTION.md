@@ -38,6 +38,7 @@
 - `.locira/archive/` 可选（建议提交，保证历史可追溯）。
 
 索引体积参考：18,866 文件仓库全量 32MB；只提交 files+modules+meta 是 **15.1% of source tokens**。小仓库按比例更高（per-file 固定开销）。
+> ⚠ 若要把索引入库，注意 `meta.json` 里有两个「非便携」字段：`repoRoot`（构建机绝对路径，代码不读它）与 `commit`（构建时的 HEAD，提交后天然落后一个提交）。多人/多机协作时它们会产生无意义 diff 或泄漏本机路径——建议先去掉 `repoRoot`（见 HANDOFF 决策 #7）。本 Locira 仓库自己因此**不提交** `.locira/`，按 `init` 重建。
 
 ## 3. 装与建库（一次）
 
@@ -72,6 +73,24 @@ git add .locira .dsh/skills/locira && git commit -m "chore: locira index"
 | 规则质量 | approved / draft 比例；违规是否真违规 | 人工抽检 |
 
 事件日志在 `.locira/local/events.jsonl`（本机、gitignored、可关）。
+### 5.1 记录真实任务（alpha-log，不用手填）
+
+跑完一个真实任务后，一条命令把这次会话的用量记下来——数字由脚本从 DSH 会话日志里自动抽取（token、缓存命中率、工具调用数、注入条数），你只需要给任务起个名字：
+
+```powershell
+npm run alpha-log -- add --task "修登录超时"                  # 用了 Locira 的会话（默认取最新会话）
+npm run alpha-log -- add --task "修登录超时" --arm baseline   # 同一任务的 grep 对照臂
+npm run alpha-log -- add --dry-run --task "先看看"             # 只打印，不写盘
+npm run alpha-log -- list                                     # 不确定记哪一次？列最近的会话
+npm run alpha-log -- summary                                  # 按臂平均 + 配对对比 + 告警
+```
+
+- 记录落在 `docs/alpha-log.jsonl`（纯文本、可 diff、随仓库提交）；
+- **臂自动判定**：有 `locira_*` 工具调用或 `[locira]` 注入 → `locira` 臂，否则 `baseline`；可用 `--arm` 覆盖；
+- **配对**：同一个 `--task` 名各记一次两个臂，`summary` 会给出 steps / 每步 prompt token / read 次数的 base→locira 对比；
+- `summary` 还会告警三类问题：locira 臂但一次都没调用工具、缓存命中率异常、system 消息不是 1 条。
+
+这填的正是 BOUNDARIES A3（交接收益）与 DESIGN §11「注入引用率」缺的那部分数据。
 
 ## 6. 回滚剧本（谁负责、何时）
 
