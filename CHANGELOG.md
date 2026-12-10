@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.0 — 2026-12-10（L2 一键初始化）
+
+- 新增宿主工具 `locira_init`：scaffold + buildIndex，返回文件/模块/耗时（确定性，未初始化仓库可用）。
+- 客户端面板「一键初始化」：经官方 client 契约 `ctx.get('sessions').binding(sessionId).session.prompt([...], 'queue')` 发送“调用 locira_init”的确定性指令；拿不到 sessions 服务时自动退化为复制 `/locira 初始化`。
+- 真宿主 mock e2e 新增 `initTool` 场景：`locira_init` 被调用且仓库确实生成 `.locira/files.jsonl`。
+- 测试 124/124。
+
 ## 0.35.0 — 2026-12-10（激活层 L0+L1）
 
 - **C1 中性化**：不再断言「本仓有仓库记忆」；改为「若有 .locira 索引…没有则 /locira 初始化」（仍静态零变量）。

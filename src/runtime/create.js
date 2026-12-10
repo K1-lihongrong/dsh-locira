@@ -271,6 +271,24 @@ export function createRuntime({ defineTool, createUserMessage }) {
       }
 
       ctx.tools.register(defineTool({
+        name: 'locira_init',
+        description: '初始化本仓库的 Locira 索引（scaffold + buildIndex；只写 .locira/ 与 .dsh/skills/）。用于未初始化仓库，完成后再用 locira_find 定位。',
+        parameters: {},
+        output: {
+          schema: { type: 'object', additionalProperties: false, properties: { text: { type: 'string', required: true } } },
+          render: (_args, value) => [{ type: 'text', text: value.text }],
+        },
+        async execute(_args, exec) {
+          const cfg = await cfgFor(exec && exec.agent)
+          const res = await initializeRepo({ root: cfg.root, indexDir: cfg.indexDir })
+          state.indexes.delete(cfg.indexDir)
+          state.repoConfigs.delete(cfg.root)
+          state.nudgedRoots.add(cfg.root)
+          return { text: 'locira 初始化完成：' + res.files + ' 文件、' + res.modules + ' 模块（' + res.ms + 'ms，' + res.indexDir + '）' }
+        },
+      }))
+
+      ctx.tools.register(defineTool({
         name: 'locira_find',
         description: '仓库记忆检索：用自然语言找位置。返回候选文件与行区间（比 grep + 读整文件省上下文）；知道确切标识符时直接用 grep。',
         parameters: {

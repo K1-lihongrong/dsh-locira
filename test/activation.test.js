@@ -116,3 +116,18 @@ test('L2：注册 locira 投影（wire.view 默认 known=false）', async () => 
   assert.equal(view.known, false)
   fs.rmSync(root, { recursive: true, force: true })
 })
+
+test('locira_init 工具：未初始化仓库可一键建索引', async () => {
+  const root = tmpRepo()
+  const r = makeCtx(root)
+  runtime.apply(r.ctx, { indexDir: path.join(root, '.locira'), assist: 'tool' })
+  const agent = { session: {} }
+  const tool = r.tools.find((t) => t.name === 'locira_init')
+  const out = await tool.execute({}, { agent })
+  assert.ok(out.text.includes('初始化完成'), out.text)
+  assert.ok(fs.existsSync(path.join(root, '.locira', 'files.jsonl')))
+  const find = r.tools.find((t) => t.name === 'locira_find')
+  const res = await find.execute({ query: 'login' }, { agent })
+  assert.ok(res.text.includes('src/a.js'), res.text)
+  fs.rmSync(root, { recursive: true, force: true })
+})

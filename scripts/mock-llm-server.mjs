@@ -25,6 +25,7 @@ export function startMockLlm() {
       const firstUserText = firstUser ? (typeof firstUser.content === 'string' ? firstUser.content : (firstUser.content || []).map((c) => c.text || '').join(' ')) : ''
       const editMode = firstUserText.includes('[EDIT]')
       const readMode = firstUserText.includes('[READ]')
+      const initMode = firstUserText.includes('[INIT]')
       if (!hasToolResult && !hasAssistant) {
         // C4 场景：处理第一步请求时改写文件（模拟会话中途约束变更）
         if (process.env.MOCK_MUTATE_FILE) {
@@ -34,6 +35,8 @@ export function startMockLlm() {
           ? { index: 0, id: 'call_edit_1', type: 'function', function: { name: 'edit', arguments: JSON.stringify({ file_path: 'src/session.js', old_string: 'export function login(user) { return user }', new_string: "import { charge } from './pay.js'\nexport function login(user) { return charge(user) }" }) } }
           : readMode
             ? { index: 0, id: 'call_read_1', type: 'function', function: { name: 'read', arguments: JSON.stringify({ file_path: 'src/session.js' }) } }
+            : initMode
+              ? { index: 0, id: 'call_init_1', type: 'function', function: { name: 'locira_init', arguments: '{}' } }
             : { index: 0, id: 'call_locira_1', type: 'function', function: { name: 'locira_find', arguments: JSON.stringify({ query: 'login' }) } }
         if (stream) {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
