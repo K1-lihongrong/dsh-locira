@@ -4,6 +4,7 @@ import path from 'node:path'
 import { loadIndex, find, renderPlan, digest } from './engine/search.js'
 import { buildIndex } from './engine/build.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from './engine/invariants.js'
+import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from './engine/impact.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -14,13 +15,14 @@ const HELP = [
   '  locira refresh                                   同 init（M1 全量重建；M2 起增量）',
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
+  '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]  影响分析',
   '  locira check [--gate]                             校验依赖约束（--gate：有 error 时退出码 1）',
   '  locira digest                                    输出 C1 文案与哈希（缓存断言用）',
   '  locira help',
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -29,6 +31,10 @@ function parseArgs(argv) {
     if (a === '--root') { opts.root = argv[++i]; continue }
     if (a === '--out') { opts.out = argv[++i]; continue }
     if (a === '--gate') { opts.gate = true; continue }
+    if (a === '--depth') { opts.depth = Number(argv[++i]); continue }
+    if (a === '--rank') { opts.rank = argv[++i]; continue }
+    if (a === '--json') { opts.json = true; continue }
+    if (a === '--index' && argv[i + 1]) { opts.index = argv[++i]; continue }
     if (a.startsWith('--')) continue
     pos.push(a)
   }
@@ -66,6 +72,23 @@ export async function main(argv) {
         incremental: summary.incremental,
         buildMs: summary.buildMs,
       }, null, 2))
+      return 0
+    }
+    if (cmd === 'impact') {
+      const query = pos.slice(1).join(' ').trim()
+      if (!query) { console.error('用法：locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst]'); return 2 }
+      const idx = await loadIndex(indexDir)
+      const graph = buildDependencyGraph(idx.files)
+      const seeds = resolveSeeds(idx.files, query)
+      const res = impact(graph, { files: idx.files, seeds, depth: opts.depth, rank: opts.rank === 'bestfirst' ? 'bestfirst' : 'bfs', top: 60, query })
+      if (opts.json) {
+        console.log(JSON.stringify({ query, ...res, byModule: aggregateByModule(res, idx.files), graph: { edges: graph.edges, unresolved: graph.unresolved } }, null, 2))
+      } else {
+        console.log(renderImpact(res, { query }))
+        const agg = aggregateByModule(res, idx.files)
+        if (agg.length) console.log('按模块：' + agg.slice(0, 8).map((a) => a.module + '×' + a.count).join('、'))
+        console.log(`（图：${graph.edges} 条相对依赖边，${graph.unresolved} 条未解析）`)
+      }
       return 0
     }
     if (cmd === 'check') {

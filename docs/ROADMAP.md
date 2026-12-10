@@ -15,4 +15,4 @@
 - 🟡 M1：索引构建已移植（`src/engine/{parse,descriptors,build}.js` + 20 描述符），CLI `init/refresh` 可用；**与实验版在 18,866 文件仓库上逐项等价**（18,866/60,649/487）；三次构建字节级确定。
 - ✅ M1 约束层：`src/engine/invariants.js`（状态机 + 审批权 + 依赖规则求值）、`src/engine/render.js`（V0/V1/context.md + digest）、`locira check [--gate]`、`/locira 检查`。
 - ✅ M1（收口）：增量刷新（`.locira/local/manifest.json`，size+mtime 复用）；无变化时 18,866 文件全复用、**产物与全量构建逐字节一致**，耗时 26.6s → **7.0s**。M1 全部完成。
-- ⬜ M2（下一步）：世代折叠（upsert/rekey/fold + 6 项验收）、`impact`（BFS + bestfirst）、`/locira 看/影响`
+- 🟡 M2：`impact` 完成（`src/engine/impact.js`：反向 BFS 默认 + bestfirst 确定性 + 模块聚合 + `locira impact`/`/locira 影响`）；实测 18k 文件仓库 15,232 条依赖边。剩余：世代折叠、`/locira 看 --history`

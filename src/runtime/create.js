@@ -6,6 +6,7 @@ import path from 'node:path'
 import { normalizeConfig } from '../config.js'
 import { loadIndex, find, renderPlan, digest } from '../engine/search.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from '../engine/invariants.js'
+import { buildDependencyGraph, resolveSeeds, impact, renderImpact, aggregateByModule } from '../engine/impact.js'
 
 /** C1：静态片段，零变量（无 revision/时间/统计）。改动会破坏前缀缓存。 */
 export const C1_TEXT = '[locira] 本仓有仓库记忆：模块与约束索引在 .locira/（先查再改）。命令：/locira 看｜影响｜检查｜刷新。'
@@ -160,8 +161,17 @@ async function handleCommand(inv, state, config) {
     }
     case 'show':
       return { kind: 'success', text: '还没实现（M1）：/locira 看 <模块>' }
-    case 'impact':
-      return { kind: 'success', text: '还没实现（M2）：/locira 影响 <路径>' }
+    case 'impact': {
+      if (!arg) return { kind: 'success', text: '用法：/locira 影响 <路径或模块>' }
+      const loaded = await ensureIndex(state, config)
+      if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }
+      const graph = buildDependencyGraph(loaded.index.files)
+      const seeds = resolveSeeds(loaded.index.files, arg)
+      const res = impact(graph, { files: loaded.index.files, seeds, depth: 2, rank: 'bfs', top: 60, query: arg })
+      const agg = aggregateByModule(res, loaded.index.files)
+      const text = [renderImpact(res, { query: arg }), agg.length ? '按模块：' + agg.slice(0, 8).map((a) => a.module + '×' + a.count).join('、') : ''].filter(Boolean).join('\n')
+      return { kind: 'success', text }
+    }
     case 'check': {
       const loaded = await ensureIndex(state, config)
       if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }

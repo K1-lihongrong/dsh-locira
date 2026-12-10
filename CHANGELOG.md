@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — 2026-12-10（M2：影响分析）
+
+- `src/engine/impact.js`：相对 import 依赖图（正向/反向）+ 反向 BFS（默认，确定性）+ `bestfirst`（0.5×自身词法 + 0.5×父分）+ 模块聚合 + 确定性渲染。
+- CLI `locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]`；运行时 `/locira 影响`。
+- 实测 deepseek-harness：15,232 条相对依赖边；`pipeline.ts` 影响 = batch.ts / index.ts（第 1 层）+ events/tests（第 2 层）。
+- 测试：33 项通过（新增图、分层、深度限制、种子解析、bestfirst 确定性、聚合）。
+
 ## 0.4.0 — 2026-12-10（M1 收口：增量刷新）
 
 - `build.js` 支持增量：`.locira/local/manifest.json`（size+mtime）复用未变更条目，只解析变更/新增；删除文件自动剔除；模块归属每次重算（package.json 变更也正确）。
