@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.0 — 2026-12-10（mock e2e 覆盖 C5 守卫）
+
+- mock server 增加 `[EDIT]` 模式：返回一次 `edit` 工具调用（往 session.js 加 forbidden import）。
+- 矩阵新增两场景：`guard=deny`（断言 tool/result 被标 error 且含"违反约束"）、`guard=warn`（断言编辑执行、且提醒注入）。
+- 修真实 bug：`ToolExecution` 的入参字段是 `arguments` 而非 `args`——C5 守卫与 C3 touchedPath 改为两者兼容。
+- 实测全绿：tool×3 / inline×1 / guard-deny×1 / guard-warn×1。
+- 文档：M0-STATUS 矩阵、BOUNDARIES B1 更新。
+
 ## 0.27.0 — 2026-12-10（mock e2e 场景矩阵）
 
 - `e2e:mock` 扩成矩阵：`assist=tool` ×3（断言无 V0、有工具调用）+ `assist=inline-b1` ×1（断言 V0 注入）。

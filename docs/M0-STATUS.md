@@ -26,10 +26,14 @@ C3 引导通过 `agent/inbox/spliced` **追加**（不是改写历史）、会�
 
 ### 场景矩阵（`npm run e2e:mock`，2026-12-10）
 
-| 场景 | 次数 | C1 | system 消息 | tool call | V0 注入 | 结果 |
-|---|---:|---:|---:|---:|---:|---|
-| `assist=tool` | 3 | 1 | 1 | ✓ | 0 | PASS |
-| `assist=inline-b1` | 1 | 1 | 1 | ✓ | ✓ | PASS |
+| 场景 | 次数 | C1 | system 消息 | tool call | V0 注入 | C5 拦截/提醒 | 结果 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `assist=tool` | 3 | 1 | 1 | ✓ | 0 | — | PASS |
+| `assist=inline-b1` | 1 | 1 | 1 | ✓ | ✓ | — | PASS |
+| `guard=deny`（edit 引 forbidden import） | 1 | 1 | 1 | — | 0 | **拦截 1** | PASS |
+| `guard=warn`（同 edit） | 1 | 1 | 1 | — | 0 | **提醒 2** | PASS |
+
+过程中修掉一个真 bug：DSH 的 `ToolExecution` 暴露的是 `arguments`（不是 `args`）；C5 守卫与 C3 的 touchedPath 现在两者都兼容。
 
 注意两种注入的落点不同：C2（pre-step）→ `user/message`（append）；C3（additionalContexts）→ `agent/inbox/spliced` → 下一 step 的 `user/message`。两者都不改写既有消息。
 

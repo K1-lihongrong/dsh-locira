@@ -41,7 +41,7 @@ const run = (cmd, argv, opts = {}) => new Promise((resolve, reject) => {
   child.on('close', (code) => resolve({ code, out }))
 })
 
-async function runScenario(mock, { assist, runs = 1 }) {
+async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = false }) {
   const reports = []
   for (let i = 0; i < runs; i++) {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'locira-mock-'))
@@ -49,11 +49,19 @@ async function runScenario(mock, { assist, runs = 1 }) {
     fs.mkdirSync(path.join(repo, 'src'), { recursive: true })
     fs.writeFileSync(path.join(repo, 'src', 'session.js'), 'export function login(user) { return user }\n')
     fs.writeFileSync(path.join(repo, 'src', 'pay.js'), 'export function charge(u) { return u }\n')
+    if (guardMode) {
+      fs.mkdirSync(path.join(repo, '.locira'), { recursive: true })
+      fs.writeFileSync(path.join(repo, '.locira', 'invariants.json'), JSON.stringify({
+        version: 1,
+        rules: [{ id: 'inv_session_no_pay', kind: 'forbidden_dependency', from: ['src/session.js'], to: ['src/pay.js'], severity: 'error', conf: 'E', status: 'approved', verified_by: 'alice', exempt: [] }],
+      }, null, 2) + '\n')
+    }
     const init = await run(process.execPath, [path.join(PKG, 'bin', 'locira.js'), 'init', '--root', repo])
     if (init.code !== 0) throw new Error('locira init failed: ' + init.out)
 
     const patch = path.join(work, 'mock.patch.yml')
     const pluginConfig = ['  config:', '    enabled: true', '    assist: ' + assist, '    inject:', '      nudgeOncePerSession: true']
+    if (guardMode) pluginConfig.push('    guard:', '      enabled: true', '      mode: ' + guardMode)
     const lines = [
       '- id: agent-default-model',
       '  config:',
@@ -76,7 +84,8 @@ async function runScenario(mock, { assist, runs = 1 }) {
     ]
     fs.writeFileSync(patch, lines.join('\n'), 'utf8')
 
-    const result = await run('dsh', ['--profile', profile, '--patch', patch, '请调用 locira_find 查询 login，然后说明结果。'], { cwd: repo, env: { ...process.env, MOCK_API_KEY: 'dummy' }, shell: true })
+    const prompt = edit ? '[EDIT] 请修改 src/session.js，引入 pay.js。' : '请调用 locira_find 查询 login，然后说明结果。'
+    const result = await run('dsh', ['--profile', profile, '--patch', patch, prompt], { cwd: repo, env: { ...process.env, MOCK_API_KEY: 'dummy' }, shell: true })
     const session = newestSessionFile(sessionsRoot)
     if (!session) throw new Error('session log not found')
     const events = readEvents(session)
@@ -88,6 +97,9 @@ async function runScenario(mock, { assist, runs = 1 }) {
     const injected = events.filter((e) => e.type === 'agent/inbox/spliced' && JSON.stringify(e).includes('[locira]'))
     // C2 的 pre-step 注入落成 user/message（append），C3 的 additionalContexts 走 agent/inbox/spliced
     const v0 = events.filter((e) => (e.type === 'user/message' || e.type === 'agent/inbox/spliced') && JSON.stringify(e).includes('模块概览'))
+    const guardResults = events.filter((e) => e.type === 'tool/result' && JSON.stringify(e).includes('违反约束'))
+    const guardNotices = events.filter((e) => (e.type === 'user/message' || e.type === 'agent/inbox/spliced') && JSON.stringify(e).includes('违反约束'))
+    const editCalls = events.filter((e) => e.type === 'tool/call' && JSON.stringify(e).includes('"name":"edit"'))
     const assistants = events.filter((e) => e.type === 'assistant/message')
     reports.push({
       assist,
@@ -98,6 +110,9 @@ async function runScenario(mock, { assist, runs = 1 }) {
       toolResults: toolResults.length,
       injectedContexts: injected.length,
       v0Injected: v0.length,
+      editCalls: editCalls.length,
+      guardBlocked: guardResults.filter((e) => JSON.stringify(e).includes('"isError":true')).length,
+      guardNotices: guardNotices.length,
       assistantMessages: assistants.length,
     })
     if (!keep) fs.rmSync(work, { recursive: true, force: true })
@@ -110,11 +125,15 @@ let ok = true
 try {
   const toolRuns = await runScenario(mock, { assist: 'tool', runs: 3 })
   const inlineRuns = await runScenario(mock, { assist: 'inline-b1', runs: 1 })
+  const denyRuns = await runScenario(mock, { assist: 'tool', guardMode: 'deny', edit: true, runs: 1 })
+  const warnRuns = await runScenario(mock, { assist: 'tool', guardMode: 'warn', edit: true, runs: 1 })
   const baseOk = (r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.toolCalls >= 1 && r.toolResults >= 1 && r.assistantMessages >= 1
   const toolOk = toolRuns.every((r) => baseOk(r) && r.v0Injected === 0)
   const inlineOk = inlineRuns.every((r) => baseOk(r) && r.v0Injected >= 1)
-  ok = toolOk && inlineOk
-  console.log(JSON.stringify({ ok, tool: { pass: toolOk, runs: toolRuns }, inline: { pass: inlineOk, runs: inlineRuns } }, null, 2))
+  const denyOk = denyRuns.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.editCalls >= 1 && r.guardBlocked >= 1)
+  const warnOk = warnRuns.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.editCalls >= 1 && r.guardBlocked === 0 && r.guardNotices >= 1)
+  ok = toolOk && inlineOk && denyOk && warnOk
+  console.log(JSON.stringify({ ok, tool: { pass: toolOk, runs: toolRuns }, inline: { pass: inlineOk, runs: inlineRuns }, guardDeny: { pass: denyOk, runs: denyRuns }, guardWarn: { pass: warnOk, runs: warnRuns } }, null, 2))
 } catch (err) {
   console.error('[e2e] ' + (err && err.message ? err.message : String(err)))
   ok = false

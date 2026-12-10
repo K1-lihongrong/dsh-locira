@@ -98,7 +98,7 @@ export function createRuntime({ defineTool, createUserMessage }) {
             const loaded = await ensure(actor && actor.agent)
             if (!loaded.cfg.guardEnabled) return next()
             if (loaded.error) return next()
-            const args = actor && actor.args ? actor.args : {}
+            const args = actor && (actor.arguments ?? actor.args) ? (actor.arguments ?? actor.args) : {}
             const abs = target && (target.displayPath || target.path) ? String(target.displayPath || target.path) : ''
             const rel = abs ? path.relative(path.dirname(loaded.dir), abs).replace(/\\/g, '/') : String(args.file_path || '').replace(/\\/g, '/')
             const added = String(args.new_string || '')
@@ -304,7 +304,7 @@ const READ_TOOLS = new Set(['read', 'edit', 'write'])
 function touchedPath(exec) {
   const name = String(exec?.name || exec?.tool?.name || '')
   if (!READ_TOOLS.has(name)) return ''
-  const args = exec?.args || {}
+  const args = exec?.arguments ?? exec?.args ?? {}
   const raw = args.file_path || args.path || args.filePath || ''
   if (typeof raw !== 'string' || !raw) return ''
   return raw.replace(/\\/g, '/').replace(/^\.\//, '')
