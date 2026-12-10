@@ -1,7 +1,6 @@
 {
   "name": "dsh-locira",
   "version": "0.33.0",
-  "private": true,
   "type": "module",
   "description": "渐进式仓库记忆 for DeepSeek Harness：低成本定位、可读资产、可选约束执行",
   "bin": {
@@ -37,12 +36,35 @@
     "sim": "node bin/locira.js sim --index test/fixtures/tiny",
     "e2e": "node scripts/e2e-real.mjs",
     "doctor": "node bin/locira.js doctor",
-    "e2e:mock": "node scripts/e2e-mock-host.mjs"
+    "e2e:mock": "node scripts/e2e-mock-host.mjs",
+    "prepublishOnly": "npm run check && node --test"
   },
   "license": "MIT",
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "^0.2.2-rc.5",
     "@deepseek-ai/schemastery": "^3.19.0",
     "@deepseek-ai/dsh-llm": "^0.2.2-rc.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/K1-lihongrong/dsh-locira.git"
+  },
+  "homepage": "https://github.com/K1-lihongrong/dsh-locira#readme",
+  "bugs": {
+    "url": "https://github.com/K1-lihongrong/dsh-locira/issues"
+  },
+  "author": "K1-lihongrong",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "agent",
+    "repository",
+    "index",
+    "context",
+    "retrieval"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }

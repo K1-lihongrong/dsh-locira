@@ -267,3 +267,8 @@
 
 - 仓库初始化：设计定稿（`docs/DESIGN-v3.md`）、配置对照、术语表、ADR、路线图、Skill 模板。
 - 未包含可运行代码（M0 待开工）。
+
+## 发布记录
+
+- GitHub：K1-lihongrong/dsh-locira（public）
+- npm：`dsh-locira`（public）

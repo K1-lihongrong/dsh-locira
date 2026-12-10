@@ -1,5 +1,9 @@
 # dsh-Locira
 
+> 一个独立的 DeepSeek Harness 插件：给编码 Agent 提供**渐进式仓库记忆**（低成本定位 → 最小读取 → 可选约束执行）。
+>
+> 状态：v0.33.0（beta）。设计依据与实测数据见 [docs/DESIGN-v3.md](docs/DESIGN-v3.md)。
+
 给编码 Agent 的**渐进式仓库记忆**：用尽可能少的上下文，拿到当前这一步真正需要的仓库信息。
 
 > 状态：**功能完成（v0.32.0）**。插件 C1–C5、索引/约束/影响/账本/折叠/交接/PR 评论、CLI 19 个子命令、三仓 dogfood、**真宿主 mock 矩阵**、**真实 provider 缓存 A/B（96.62%→96.78%）** 均已完成；仍未做：forge 投递、真实团队仓库试点。
@@ -18,6 +22,27 @@
 | 语言通用：8 语言探针 hit@3 100%，未知语言不崩 | 跨仓库命中率一致 |
 | 索引只提交 15.1% of source tokens | 交接文档的实际收益（未验证） |
 | 缓存零破坏（设计 + 验收项，待插件验证） | 语义层提升理解（已证伪） |
+
+## 安装
+
+```powershell
+# 作为 DSH 插件（推荐）
+dsh plugin --profile <你的 profile> add dsh-locira
+
+# 只想用 CLI
+npm i -g dsh-locira
+```
+
+装好后在仓库里：
+
+```powershell
+locira scaffold          # 生成 invariants.json / decisions.md 模板
+locira rules add ...     # 写约束（draft）
+locira rules approve ... --by <你>   # 人工审批
+locira init              # 建索引 + context/progress + 项目级 Skill
+```
+
+详见 [docs/QUICKSTART.md](docs/QUICKSTART.md) 与 [docs/ADOPTION.md](docs/ADOPTION.md)。
 
 ## 布局
 
