@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.30.0 — 2026-12-10（mock e2e 覆盖 C3 V1）
+
+- mock 增加 `[READ]` 模式：返回一次 `read` 工具调用。
+- 新场景 `assist=inline-b2` + read：断言 read 调用成功、且出现「模块摘要（自动，来自索引）」注入。
+- 至此 **C1–C5 全部在真宿主（mock 模型）中有可回归验证**。
+- 实测全矩阵 PASS（tool×3 / inline / guard-deny / guard-warn / c4 / readV1）。
+- 文档：M0-STATUS 矩阵补 C3 行。
+
 ## 0.29.0 — 2026-12-10（mock e2e 覆盖 C4）
 
 - mock server 支持 `MOCK_MUTATE_FILE/CONTENT`：处理首次请求时改写文件，模拟会话中途约束变更。

@@ -41,7 +41,7 @@ const run = (cmd, argv, opts = {}) => new Promise((resolve, reject) => {
   child.on('close', (code) => resolve({ code, out }))
 })
 
-async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = false, c4 = false }) {
+async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = false, c4 = false, read = false }) {
   const reports = []
   for (let i = 0; i < runs; i++) {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'locira-mock-'))
@@ -88,7 +88,7 @@ async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = fa
     ]
     fs.writeFileSync(patch, lines.join('\n'), 'utf8')
 
-    const prompt = edit ? '[EDIT] 请修改 src/session.js，引入 pay.js。' : '请调用 locira_find 查询 login，然后说明结果。'
+    const prompt = edit ? '[EDIT] 请修改 src/session.js，引入 pay.js。' : read ? '[READ] 请读取 src/session.js 并说明内容。' : '请调用 locira_find 查询 login，然后说明结果。'
     // mock server 与脚本同进程：变异信息放父进程 env（不是 dsh 子进程 env）
     delete process.env.MOCK_MUTATE_FILE
     delete process.env.MOCK_MUTATE_CONTENT
@@ -115,6 +115,8 @@ async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = fa
     const guardNotices = events.filter((e) => (e.type === 'user/message' || e.type === 'agent/inbox/spliced') && JSON.stringify(e).includes('违反约束'))
     const editCalls = events.filter((e) => e.type === 'tool/call' && JSON.stringify(e).includes('"name":"edit"'))
     const c4Notices = events.filter((e) => (e.type === 'user/message' || e.type === 'agent/inbox/spliced') && JSON.stringify(e).includes('invariants.json 已变化'))
+    const readCalls = events.filter((e) => e.type === 'tool/call' && JSON.stringify(e).includes('"name":"read"'))
+    const v1Injected = events.filter((e) => (e.type === 'user/message' || e.type === 'agent/inbox/spliced') && JSON.stringify(e).includes('摘要（自动'))
     const assistants = events.filter((e) => e.type === 'assistant/message')
     reports.push({
       assist,
@@ -129,6 +131,8 @@ async function runScenario(mock, { assist, runs = 1, guardMode = null, edit = fa
       guardBlocked: guardResults.filter((e) => JSON.stringify(e).includes('"isError":true')).length,
       guardNotices: guardNotices.length,
       c4Notices: c4Notices.length,
+      readCalls: readCalls.length,
+      v1Injected: v1Injected.length,
       assistantMessages: assistants.length,
     })
     if (!keep) fs.rmSync(work, { recursive: true, force: true })
@@ -144,14 +148,16 @@ try {
   const denyRuns = await runScenario(mock, { assist: 'tool', guardMode: 'deny', edit: true, runs: 1 })
   const warnRuns = await runScenario(mock, { assist: 'tool', guardMode: 'warn', edit: true, runs: 1 })
   const c4Runs = await runScenario(mock, { assist: 'inline-b2', c4: true, runs: 1 })
+  const readRuns = await runScenario(mock, { assist: 'inline-b2', read: true, runs: 1 })
   const baseOk = (r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.toolCalls >= 1 && r.toolResults >= 1 && r.assistantMessages >= 1
   const toolOk = toolRuns.every((r) => baseOk(r) && r.v0Injected === 0)
   const inlineOk = inlineRuns.every((r) => baseOk(r) && r.v0Injected >= 1)
   const denyOk = denyRuns.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.editCalls >= 1 && r.guardBlocked >= 1)
   const warnOk = warnRuns.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.editCalls >= 1 && r.guardBlocked === 0 && r.guardNotices >= 1)
   const c4Ok = c4Runs.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.c4Notices === 1)
-  ok = toolOk && inlineOk && denyOk && warnOk && c4Ok
-  console.log(JSON.stringify({ ok, tool: { pass: toolOk, runs: toolRuns }, inline: { pass: inlineOk, runs: inlineRuns }, guardDeny: { pass: denyOk, runs: denyRuns }, guardWarn: { pass: warnOk, runs: warnRuns }, c4: { pass: c4Ok, runs: c4Runs } }, null, 2))
+  const readOk = readRuns.every((r) => r.exit === 0 && r.c1Messages === 1 && r.systemMessages === 1 && r.readCalls >= 1 && r.v1Injected >= 1)
+  ok = toolOk && inlineOk && denyOk && warnOk && c4Ok && readOk
+  console.log(JSON.stringify({ ok, tool: { pass: toolOk, runs: toolRuns }, inline: { pass: inlineOk, runs: inlineRuns }, guardDeny: { pass: denyOk, runs: denyRuns }, guardWarn: { pass: warnOk, runs: warnRuns }, c4: { pass: c4Ok, runs: c4Runs }, readV1: { pass: readOk, runs: readRuns } }, null, 2))
 } catch (err) {
   console.error('[e2e] ' + (err && err.message ? err.message : String(err)))
   ok = false
