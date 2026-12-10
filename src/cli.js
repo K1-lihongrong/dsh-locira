@@ -1,5 +1,6 @@
 /** Locira CLI：与插件共享引擎，供 CI / headless / 不装插件的人使用。 */
 import fsp from 'node:fs/promises'
+import fsSync from 'node:fs'
 import path from 'node:path'
 import { loadIndex, find, renderPlan, digest } from './engine/search.js'
 import { buildIndex } from './engine/build.js'
@@ -7,6 +8,7 @@ import { loadInvariantsFile, evaluateDependencyRules, summarize } from './engine
 import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from './engine/impact.js'
 import { loadLedger, historyOf, foldLedger, saveLedger, serializeLedger, effectiveRows } from './engine/ledger.js'
 import { buildProgress } from './engine/progress.js'
+import { loadRulesFile, listRules, approveRule, saveRulesFile, scaffoldFiles } from './engine/rules.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -19,6 +21,9 @@ const HELP = [
   '  locira status [--index <目录>]                   索引状态',
   '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]  影响分析',
   '  locira ci                                         CI 门禁：无变化刷新零 diff + 约束校验（失败退出码 1）',
+  '  locira rules [--json]                            列出约束规则（状态/是否可硬拦）',
+  '  locira rules approve <id> --by <你的名字>         审批规则（必须由人执行，Agent 不能批准）',
+  '  locira scaffold                                  生成 invariants.json / decisions.md 模板（不覆盖）',
   '  locira progress [--write]                        生成一页交接（投影层；--write 写 .locira/progress.md）',
   '  locira show <路径> [--history]                     查看记录与历史（折叠后指向归档）',
   '  locira compact [--keep N]                          世代折叠账本（不改变有效状态）',
@@ -28,7 +33,7 @@ const HELP = [
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2 }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '' }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -42,11 +47,20 @@ function parseArgs(argv) {
     if (a === '--json') { opts.json = true; continue }
     if (a === '--history') { opts.history = true; continue }
     if (a === '--keep') { opts.keep = Number(argv[++i]); continue }
+    if (a === '--by') { opts.by = argv[++i]; continue }
     if (a === '--index' && argv[i + 1]) { opts.index = argv[++i]; continue }
     if (a.startsWith('--')) continue
     pos.push(a)
   }
   return { opts, pos }
+}
+
+function fsExists(p) {
+  try { return requireExists(p) } catch { return false }
+}
+function requireExists(p) {
+  const st = fsSync.statSync(p)
+  return st.isFile()
 }
 
 export async function main(argv) {
@@ -80,6 +94,42 @@ export async function main(argv) {
         incremental: summary.incremental,
         buildMs: summary.buildMs,
       }, null, 2))
+      return 0
+    }
+    if (cmd === 'rules') {
+      const loadedRules = await loadRulesFile(indexDir)
+      const sub = pos[1]
+      if (sub === 'approve') {
+        const id = pos[2]
+        if (!id) { console.error('用法：locira rules approve <id> --by <你的名字>'); return 2 }
+        if (!opts.by) {
+          console.error('审批被拒绝：必须提供 --by <你的名字>。审批只能由人执行；Agent 不能批准规则。')
+          return 2
+        }
+        if (!loadedRules.exists) { console.error('没有 invariants.json，先跑 locira scaffold'); return 2 }
+        const result = approveRule(loadedRules.rules, id, { by: opts.by })
+        await saveRulesFile(indexDir, result.rules, loadedRules.version || 1)
+        console.log(JSON.stringify({ ok: true, rule: listRules([result.rule])[0], path: loadedRules.path }, null, 2))
+        return 0
+      }
+      const rows = listRules(loadedRules.rules)
+      if (opts.json) { console.log(JSON.stringify({ exists: loadedRules.exists, rules: rows }, null, 2)); return 0 }
+      console.log('locira rules（' + rows.length + ' 条）')
+      for (const r of rows) {
+        console.log('- ' + r.id + ' [' + r.status + '/' + r.conf + '] ' + (r.enforceable ? '可硬拦' : '仅提示') + '  ' + (r.from || []).join(',') + (r.to && r.to.length ? ' → ' + r.to.join(',') : '') + (r.reason ? '（' + r.reason + '）' : ''))
+      }
+      if (!loadedRules.exists) console.error('[locira] 没有 invariants.json；用 locira scaffold 生成模板')
+      return 0
+    }
+    if (cmd === 'scaffold') {
+      const tpl = scaffoldFiles()
+      const invPath = path.join(indexDir, 'invariants.json')
+      const decPath = path.join(indexDir, 'decisions.md')
+      await fsp.mkdir(indexDir, { recursive: true })
+      const created = []
+      if (!fsExists(invPath)) { await fsp.writeFile(invPath, JSON.stringify(tpl.invariants, null, 2) + '\n', 'utf8'); created.push(invPath) }
+      if (!fsExists(decPath)) { await fsp.writeFile(decPath, tpl.decisions, 'utf8'); created.push(decPath) }
+      console.log(JSON.stringify({ ok: true, created, skipped: created.length < 2 ? '已存在的不覆盖' : null }, null, 2))
       return 0
     }
     if (cmd === 'ci') {

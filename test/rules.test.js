@@ -1,0 +1,50 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { approveRule, listRules, upsertRule, scaffoldFiles } from '../src/engine/rules.js'
+import { README_TEXT } from '../src/engine/readme.js'
+
+const draft = { id: 'inv_x', kind: 'forbidden_dependency', from: ['a/**'], to: ['b/**'], severity: 'warn', conf: 'I', status: 'draft', verified_by: '', reason: '边界' }
+
+test('approve requires a human identity', () => {
+  assert.throws(() => approveRule([draft], 'inv_x', {}), /必须提供 --by/)
+  assert.throws(() => approveRule([draft], 'inv_x', { by: '   ' }), /必须提供 --by/)
+  assert.throws(() => approveRule([draft], 'nope', { by: 'alice' }), /找不到规则/)
+})
+
+test('approve sets status/verified_by and upgrades conf to E', () => {
+  const { rules, rule } = approveRule([draft], 'inv_x', { by: 'alice', at: '2026-12-10' })
+  assert.equal(rule.status, 'approved')
+  assert.equal(rule.conf, 'E')
+  assert.equal(rule.verified_by, 'alice')
+  assert.equal(rule.approved_at, '2026-12-10')
+  assert.equal(rules.length, 1)
+})
+
+test('listRules is sorted and marks enforceability', () => {
+  const approved = { ...draft, id: 'inv_a', status: 'approved', conf: 'E', verified_by: 'bob' }
+  const rows = listRules([draft, approved])
+  assert.deepEqual(rows.map((r) => r.id), ['inv_a', 'inv_x'])
+  assert.equal(rows[0].enforceable, true)
+  assert.equal(rows[1].enforceable, false)
+})
+
+test('upsert replaces by id', () => {
+  const updated = { ...draft, reason: 'new' }
+  const rows = upsertRule([draft], updated)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].reason, 'new')
+})
+
+test('scaffold provides draft example and unrecoverable decisions template', () => {
+  const s = scaffoldFiles()
+  assert.equal(s.invariants.rules.length, 1)
+  assert.equal(s.invariants.rules[0].status, 'draft')
+  assert.ok(s.decisions.includes('unrecoverable: true'))
+})
+
+test('README text is static and mentions key artifacts', () => {
+  for (const k of ['files.jsonl', 'context.md', 'progress.md', 'invariants.json', 'decisions.md', 'locira init', 'locira eject']) {
+    assert.ok(README_TEXT.includes(k), 'missing ' + k)
+  }
+  assert.ok(!/\d{4}-\d{2}-\d{2}T/.test(README_TEXT))
+})

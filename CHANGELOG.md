@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 — 2026-12-10（交付物：规则审批 / 脚手架 / 可读说明）
+
+- `src/engine/rules.js`：规则列出（状态/是否可硬拦）、按 id 覆盖、审批（**必须 --by 人类身份**，否则拒绝；conf 升级为 E）。
+- CLI：`locira rules [--json]`、`locira rules approve <id> --by <名字>`（无 --by 退出码 2）、`locira scaffold`（生成 invariants.json / decisions.md 模板，不覆盖已有文件）。
+- `src/engine/readme.js`：构建自动写入 `.locira/README.locira.md`（不装插件也能读的说明，静态、确定性）。
+- 测试：53 项通过（新增审批权、规则排序、脚手架、README 静态性）。
+
 ## 0.8.0 — 2026-12-10（运行时注入 C3）
 
 - `createRuntime` 注入 `createUserMessage`（宿主 factory，测试可替换）；新增 `tools/post-execute` 注入通道：

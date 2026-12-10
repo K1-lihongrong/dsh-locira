@@ -15,6 +15,7 @@ import { loadInvariantsFile } from './invariants.js';
 import { renderContext } from './render.js';
 import { loadLedger, updateLedger, saveLedger } from './ledger.js';
 import { buildProgress } from './progress.js';
+import { README_TEXT } from './readme.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LANGS_DIR = path.join(HERE, 'languages');
@@ -657,6 +658,7 @@ await fsp.writeFile(path.join(OUT_DIR, 'modules.json'), modulesJson);
 await fsp.writeFile(path.join(OUT_DIR, 'meta.json'), serializeMeta(meta));
 await fsp.writeFile(path.join(OUT_DIR, 'context.md'), ctxRendered.text);
 await fsp.writeFile(path.join(OUT_DIR, 'progress.md'), progressRendered.text);
+await fsp.writeFile(path.join(OUT_DIR, 'README.locira.md'), README_TEXT);
 // 本机增量状态（不提交；克隆后首次 refresh 走全量）
 const manifest = {
   schemaVersion: 1,
