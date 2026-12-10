@@ -124,11 +124,11 @@ export async function main(argv) {
       const inv = await loadInvariantsFile(indexDir)
       const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
       const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules })
-      const check = { ...summarize({ violations, stats, rules: inv.rules }), violations }
+      const graph = buildDependencyGraph(idx.files)
+      const check = { ...summarize({ violations, stats, rules: inv.rules }), violations, graphEdges: graph.edges, graphUnresolved: graph.unresolved }
       const target = pos.slice(1).join(' ').trim()
       let imp = null
       if (target) {
-        const graph = buildDependencyGraph(idx.files)
         const seeds = resolveSeeds(idx.files, target)
         imp = { query: target, ...impact(graph, { files: idx.files, seeds, depth: 2, rank: 'bfs', top: 40, query: target }) }
       }
@@ -317,8 +317,11 @@ export async function main(argv) {
       const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
       const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules })
       const summary = summarize({ violations, stats, rules: inv.rules })
+      const graph = buildDependencyGraph(idx.files)
       const report = {
         ...summary,
+        graphEdges: graph.edges,
+        graphUnresolved: graph.unresolved,
         indexDir,
         contextDigest: meta.contextDigest ?? null,
         invariants: { exists: inv.exists, path: inv.path, warnings: inv.warnings },

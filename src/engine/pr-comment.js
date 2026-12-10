@@ -17,7 +17,7 @@ export function formatPrComment({ check = {}, impact = null, meta = {}, title = 
   lines.push('| 结论 | ' + (ok ? '✅ 通过' : '❌ 存在 error 级违规') + ' |')
   lines.push('| 规则 | ' + (check.ruleCount ?? 0) + ' 条（生效 ' + (check.activeRuleCount ?? 0) + '，可硬拦 ' + (check.enforceableRuleCount ?? 0) + '） |')
   lines.push('| 违规 | ' + (check.violationCount ?? 0) + ' 条（error ' + (check.errorCount ?? 0) + '） |')
-  lines.push('| 依赖边 | ' + (check.edgesChecked ?? 0) + ' |')
+  lines.push('| 依赖边 | ' + (check.graphEdges ?? check.edgesChecked ?? 0) + (check.graphUnresolved ? '（未解析 ' + check.graphUnresolved + '）' : '') + ' |')
   if (meta.filesJsonlDigest) lines.push('| 索引 digest | `' + meta.filesJsonlDigest + '` |')
   lines.push('')
 

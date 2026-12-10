@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 — 2026-12-10（真宿主 e2e 脚本 + 依赖边修正）
+
+- `scripts/e2e-real-host.mjs`：一键真宿主验证脚本（缺 key 时退出码 2 + 指引）；覆盖 C1 只出现一次、system 消息未改写、locira_find 被调用、会话正常结束。
+- `locira check` 与 `locira pr-comment` 新增 `graphEdges/graphUnresolved`：显示真实依赖边数（此前为 0，因为只统计了规则求值过的边）。
+- 测试：84 项通过。
+
 ## 0.16.0 — 2026-12-10（PR 评论生成器 + 快速上手）
 
 - `src/engine/pr-comment.js`：确定性 PR 评论 markdown（结论表 / 违规明细 / 影响面 / 本地复现命令）；无时间戳。
