@@ -1,9 +1,7 @@
-# Locira 插件挂载点（M0 填充实现后取消注释）
-# 说明：patch 会整体替换条目的 config，因此默认值全部物化在 src/config.js 的 schema 里。
-rows:
-  - id: locira
-    name: ./src/index.js
-    config:
-      enabled: true
-      assist: tool
-      autoRefresh: on-post-write
+# Locira 挂载：顶层 YAML 数组的 loader patch 条目（DSH 插件包格式）
+- id: locira
+  name: dsh-locira
+  config:
+    enabled: true
+    assist: tool
+    autoRefresh: on-post-write
