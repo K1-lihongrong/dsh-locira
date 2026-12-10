@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 — 2026-12-10（缓存安全仿真）
+
+- `src/engine/cache-sim.js`：fake-ctx 多 turn 会话仿真；消息创建即 `Object.freeze`（改写会抛错）；输出前缀哈希链与预算统计。
+- CLI `locira sim [--turns N] [--steps-per-turn M] [--assist ...]`：两次独立仿真对比，输出 `deterministic.chain/log/c1`。
+- 实测：4 turn × 2 step → 3 条注入 / 122 token / maxStep 45；C1 只注册一次、hash 恒定；两次仿真前缀链一致。
+- 测试：70 项通过（新增 10 步单 turn、4 turn 重注、tool 模式零注入、双跑一致）。
+
 ## 0.12.0 — 2026-12-10（Skill 落盘 + 只读模式）
 
 - `locira init` 落盘项目级 Skill 到 `<repo>/.dsh/skills/locira/SKILL.md`（已存在不覆盖，`--no-skill` 跳过）；`.dsh` 加入索引排除目录。

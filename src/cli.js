@@ -12,6 +12,7 @@ import { loadRulesFile, listRules, approveRule, saveRulesFile, scaffoldFiles } f
 import { runDoctor } from './engine/doctor.js'
 import { ejectArtifacts } from './engine/eject.js'
 import { loadRepoConfig, isReadOnly, isWriteCommand } from './engine/config-file.js'
+import { compareRuns } from './engine/cache-sim.js'
 import { DEFAULTS, normalizeConfig } from './config.js'
 import { C1_TEXT, C1_HASH } from './runtime/create.js'
 
@@ -24,6 +25,7 @@ const HELP = [
   '  locira status [--index <目录>]                   索引状态',
   '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--json]  影响分析',
   '  locira ci                                         CI 门禁：无变化刷新零 diff + 约束校验（失败退出码 1）',
+  '  locira sim [--turns N] [--steps-per-turn M] [--assist inline-b1|tool]  缓存安全仿真（C1 恒定/只追加/预算；非真宿主）',
   '  locira doctor                                    校验产物自洽（meta/digest/账本）',
   '  locira eject [--yes]                             干净退出：默认 dry-run；--yes 先备份再删除',
   '  locira rules [--json]                            列出约束规则（状态/是否可硬拦）',
@@ -56,6 +58,10 @@ function parseArgs(argv) {
     if (a === '--yes') { opts.yes = true; continue }
     if (a === '--read-only') { opts.readOnly = true; continue }
     if (a === '--no-skill') { opts.noSkill = true; continue }
+    if (a === '--steps') { opts.steps = Number(argv[++i]); continue }
+    if (a === '--turns') { opts.turns = Number(argv[++i]); continue }
+    if (a === '--steps-per-turn') { opts.stepsPerTurn = Number(argv[++i]); continue }
+    if (a === '--assist') { opts.assist = argv[++i]; continue }
     if (a === '--index' && argv[i + 1]) { opts.index = argv[++i]; continue }
     if (a.startsWith('--')) continue
     pos.push(a)
@@ -110,6 +116,23 @@ export async function main(argv) {
         buildMs: summary.buildMs,
       }, null, 2))
       return 0
+    }
+    if (cmd === 'sim') {
+      const report = await compareRuns({ config: { indexDir, assist: opts.assist || 'inline-b1' }, steps: opts.steps || 10, turns: opts.turns || 1, stepsPerTurn: opts.stepsPerTurn })
+      const summary = {
+        ok: report.sameChain && report.sameLog && report.sameC1 && report.a.c1.stable,
+        c1: { count: report.a.c1.count, stable: report.a.c1.stable, hash: report.a.c1.hashes[0] },
+        steps: report.a.steps,
+        turns: report.a.turns,
+        stepsPerTurn: report.a.stepsPerTurn,
+        injectedMessages: report.a.injectedMessages,
+        injectedTokens: report.a.injectedTokens,
+        maxStepTokens: report.a.maxStepTokens,
+        deterministic: { chain: report.sameChain, log: report.sameLog, c1: report.sameC1 },
+      }
+      if (opts.json) console.log(JSON.stringify({ ...summary, log: report.a.log }, null, 2))
+      else console.log(JSON.stringify(summary, null, 2))
+      return summary.ok ? 0 : 1
     }
     if (cmd === 'doctor') {
       const report = await runDoctor(indexDir)
