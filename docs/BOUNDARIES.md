@@ -29,7 +29,7 @@
 |---|---|---|
 | C1 | 增量刷新依赖本机 manifest | `.locira/local/manifest.json` 不提交；克隆后首次 `refresh` 自动全量 |
 | C2 | 折叠不改有效状态 | `locira compact` 只动账本与 archive；`.locira/files.jsonl` / `context.md` / `progress.md` 的 digest 必须不变（有断言）。`show --history` 会跨归档展开（rev 1–3 来自 archive，rev 4 来自 ledger） |
-| C3 | 索引体积 | 18,866 文件全量 32MB；**只提交 files+modules+meta = 15.1% of source tokens**；小仓库因 per-file 固定开销比例更高（实测 37–59%） |
+| C3 | 索引体积与入库 | 18,866 文件全量 32MB；files+modules+meta = **15.1% of source tokens**（大仓实测）；小仓库因 per-file 固定开销比例更高（本仓 91 文件实测 **24.5%**，工具自身预算规则是 3%，故 `meta.budget.exceedsCap = true`）。**默认策略：索引是本机产物**（`locira init` 即重建），`.locira/` 默认不入库；原因是 `meta.json` 含本机绝对路径 `repoRoot`、`commit` 为构建时 HEAD、`ledger` 为本机追加状态——要入库需先做可移植化（见 HANDOFF 决策 #7 / §4.5） |
 | C4 | eject 有备份 | `--yes` 才执行；先复制到 `.locira-backup-<时间>` 再删除；删除后索引可由 `init` 重建，但 **F/S 语义层不可自动重建**（需模型重写） |
 | C5 | 插件不写宿主配置 | 卸载即净；禁用（`LOCIRA_DISABLED=1`）零注入、零工具 |
 
@@ -44,4 +44,4 @@
 ## D. 一致性说明
 
 - 本文与 `DESIGN-v3.md` §11.2 的实现状态表、`ROADMAP.md`、`M0-STATUS.md` 应保持一致；改代码时同步更新。
-- 测试数字：109 项（`node --test`）；CLI 19 个子命令。
+- 测试数字：**112** 项（`node --test`，含 3 项文档漂移守卫，见 `test/docs-sync.test.js`）；CLI 19 个子命令。

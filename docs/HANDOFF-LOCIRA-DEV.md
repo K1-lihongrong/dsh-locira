@@ -11,7 +11,7 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 - 仓库：E:\.vibe coding\dsh-Locira，分支 main，工作区干净，与 origin/main 同步；
 - 版本：package.json **v0.34.1**；npm latest = **0.34.1**（`npm view dsh-locira version`）；
 - 公开仓库：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira ；
-- 测试：node --test **109/109**；npm run check 通过；
+- 测试：node --test **112/112**；npm run check 通过；
 - 真宿主 e2e：npm run e2e:mock 矩阵全 PASS（tool×3 / inline-b1 / guard-deny / guard-warn / c4 / readV1）；
 - 真实 provider 缓存 A/B：**96.62% → 96.78%**（装插件不降），system 消息均 1 条（`npm run e2e`）；
 - 三仓 dogfood：deepseek-harness（18,866 文件）、自身（72）、Rust dsh-multiver（206）。
@@ -61,7 +61,7 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 4. **unrecoverable: true** — 只有 approved + E 规则可硬拦；rules approve 必须带 --by 人类身份，Agent 无默认批准路径。
 5. **unrecoverable: true** — forge 只做生成器不接投递：拿不到 PR ref、没有 provider 凭据，写了也无法验证，不如不写。**（0.33.0 补充）** 该结论只针对 DSH forge 层；投递已用**已登录的 gh CLI** 打通（显式 `--post` 才发），DSH forge 层仍未接线。
 6. **unrecoverable: true** — 用 mock LLM 做真宿主 e2e：无 key 也能验宿主契约（C1 一次/工具调用/只追加），但明确不宣称真实 provider KV 命中。**（0.32.0 补充）** 真实 provider A/B 后来用真 key 补齐：96.62%→96.78%。
-7. **unrecoverable: true** — 不提交 .locira/symbols.jsonl（派生，约占 7pp）；只提交 files+modules+meta+context+progress+invariants+decisions+README。**（现状不一致）** 仓库 `.gitignore` 目前忽略整个 `.locira/`，实际入库 0 个文件；二者需择一，见 §4.5。
+7. **unrecoverable: true** — 不提交 .locira/symbols.jsonl（派生，约占 7pp）；只提交 files+modules+meta+context+progress+invariants+decisions+README。**（2026-12-10 复核：本仓暂不落地，原因如下）** `.locira/` 现在整目录被忽略、入库 0 文件。查过产物后确认「按 #7 直接入库」还缺前置条件：① `meta.json` 写入了 `repoRoot`（本机绝对路径，代码里没有任何读取方）→ 入库等于把本机路径写进历史且不可移植；② `meta.json` 的 `commit` 是构建时的 `git rev-parse HEAD`（同样无人读取）→ 提交索引后它天然永远比 HEAD 落后一个提交；③ `ledger.jsonl` 是本机追加状态，入库易冲突；④ 本仓实测索引占源码 token 的 **24.5%**（`meta.budget.exceedsCap: true`，工具自身预算规则是 3%）。**因此**：索引默认当作本机产物（`init` 即重建），暂不入库；若要落地 #7，先做「去掉 meta.repoRoot、明确 ledger 归属」再放开白名单，见 §4.5。
 8. **unrecoverable: true** — 交付判断：~~内部 alpha，不是 GA~~ **已由 0.34.0/0.34.1 推翻**：npm 已发布（provenance），公开仓库与 CI 就绪，定位为 **public beta**。
 9. **unrecoverable: true** — C5 与 `check`/`impact` 必须共用同一份说明符解析器（`src/engine/importpath.js`）。依据：0.31.0 之前 `invariants.js` 里有手写 `resolveRust()`，既违反第 1 条（引擎出现语言名），又让「check 判违规」与「C5 拦编辑」两套口径。
 10. **unrecoverable: true** — 路径解析**宁可解析不到，也不许指错**：crate 根用索引里的 marker 文件（`Cargo.toml`）定位，找不到就 fail-open。依据：写死 `src` 时在 dsh-multiver（crate 在 `src-tauri/`）会把 `crate::x` 指到错误目录，误拦正常工作。
@@ -72,14 +72,14 @@ dsh-Locira = DSH 插件 + CLI：给编码 Agent 提供渐进式仓库记忆（�
 2. **DSH forge 层接线**（可选，优先级低）：读 `dsh-experimental-forge-session` 拿 ChangeRequestRef，得到 headSha 后调 `submitReview(ref, {headSha, kind: "review", event: "commented", body: <pr-comment 输出>, comments: []})`；当前 gh 通道已够用。
 3. **Rust 声明级索引增强**：`impl Trait for Type` 的 trait 归属、`#[derive(...)]`、`#[tauri::command]`（B2）；需动 decl 记录结构 → 先定 schema 再改。
 4. **JS 描述符补裸 import**：改 `languages/javascript.json` 后需全量重建索引（产物 digest 会变）。
-5. **`.locira` 入库口径**：决策 #7 与 `.gitignore` 现状冲突，择一落地（要么按 #7 放开白名单，要么把 #7 改成「索引不入库、由 init 重建」）。
+5. **`.locira` 入库**（已定：暂不做，先在下面这一步之后再说）：现状是索引不入库、由 `locira init` 重建。要落地决策 #7，按顺序做：① `build.js` 不再写 `meta.repoRoot`（无读取方，纯冗余 + 泄漏本机路径）；② 决定 `meta.commit` 与 `ledger.jsonl` 归属（前者建议保留但不要求与 HEAD 一致，后者建议入库，否则克隆后 `show --history` 是空的）；③ `.gitignore` 改成白名单（`.locira/*` + `!files.jsonl` 等），并确认无变化 `refresh` 仍零 diff。
 
 ## 5. 验证命令
 
 ~~~powershell
 cd "E:\.vibe coding\dsh-Locira"
 npm run check
-npm test                      # 109/109
+npm test                      # 112/112
 $env:DSH_HOME = "E:\.LLM-AGENTS\deepseek-harness\homes\i1"
 npm run e2e:mock              # 真宿主 mock 矩阵，全 PASS
 # 真实 provider（需 key）
