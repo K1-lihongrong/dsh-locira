@@ -434,7 +434,7 @@ export function apply(ctx: Context, config: Config) {
 | doctor / eject | `doctor.js` / `eject.js` | ✅ |
 | CLI 全家桶 | `src/cli.js` | ✅ 16 个子命令 |
 | 插件 C1 / C2 / C3 | `src/runtime/create.js` | ✅ 单测 + 仿真；🟡 真宿主待 API key |
-| C4 变更失效提醒 | — | ⬜ 未实现（C3 通道已具备位置） |
+| C4 变更失效提醒 | `src/runtime/create.js` | ✅ inline 模式，一次一条 |
 | C5 硬拦 | — | ⬜ 契约已知，需 edit 内容可达性 |
 | forge PR 评论 | — | ⬜ |
 | 真实任务试点 | — | ⬜ |

@@ -68,6 +68,16 @@ export function createRuntime({ defineTool, createUserMessage }) {
         });
       }
 
+      // C4：契约/索引变更提醒（只 append 一次；基线在首个 pre-step 建立）
+      if (config.assist !== 'tool') {
+        ctx.on('agent/pre-step', async (_payload, next) => {
+          const decision = await next();
+          const notice = await detectChange(state, config);
+          if (!notice) return decision;
+          return { ...decision, messages: [...(decision.messages || []), makeUserMessage(notice)] };
+        });
+      }
+
       // C3：读/编辑后被读文件的模块 V1（追加通道，内容 hash 去重，预算 ≤200 token）
       // C2 的「一次性引导」也走追加通道（比 pre-step 更简单且缓存安全）。
       if (config.assist !== 'tool' || config.inject.nudgeOncePerSession) {
@@ -191,6 +201,26 @@ function capToTokens(text, maxTokens) {
     bytes += b
   }
   return out.join('\n')
+}
+
+/** 检测约束文件/索引是否在会话中途变化；变化时返回一条提醒（并更新基线）。 */
+async function detectChange(state, config) {
+  const dir = path.resolve(config.indexDir);
+  const invText = await fsp.readFile(path.join(dir, 'invariants.json'), 'utf8').catch(() => '');
+  const invDigest = renderDigest(invText);
+  const meta = await readJsonSafe(path.join(dir, 'meta.json'));
+  const filesDigest = (meta && meta.filesJsonlDigest) || '';
+  if (!state.session.baseline) {
+    state.session.baseline = { invDigest, filesDigest };
+    return null;
+  }
+  const b = state.session.baseline;
+  const parts = [];
+  if (invDigest !== b.invDigest) parts.push('约束文件 invariants.json 已变化');
+  if (filesDigest !== b.filesDigest) parts.push('索引已刷新（filesJsonlDigest ' + (b.filesDigest || '—') + ' → ' + (filesDigest || '—') + '）');
+  if (parts.length === 0) return null;
+  state.session.baseline = { invDigest, filesDigest };
+  return '[locira] ' + parts.join('；') + '。若正在按旧约束/旧索引工作，请重新核对（locira check / locira_find）。';
 }
 
 const READ_TOOLS = new Set(['read', 'edit', 'write'])

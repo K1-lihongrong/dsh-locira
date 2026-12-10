@@ -132,5 +132,5 @@ test('inline-b1: reject decisions are left untouched; tool mode registers no pre
   assert.equal((r2.listeners['agent/pre-step'] || []).length, 1)
   const r3 = makeCtx()
   runtime.apply(r3.ctx, { indexDir: FIXTURE, assist: 'inline-b1' })
-  assert.equal(r3.listeners['agent/pre-step'].length, 2)
+  assert.equal(r3.listeners['agent/pre-step'].length, 3) // 观察器 + C2 + C4
 })

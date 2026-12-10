@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 — 2026-12-10（C4：变更失效提醒）
+
+- inline 模式下首个 `agent/pre-step` 建立基线（`invariants.json` digest + `meta.filesJsonlDigest`）。
+- 会话中途约束文件或索引变化 → 尾部 append **恰好一条**提醒（列出变了什么 + 建议重新核对），随后静默；只 append 不改历史。
+- tool 模式不注册 C4（保持"零自动正文注入"）。
+- 测试：73 项通过（新增契约变更一次提醒、索引刷新一次提醒、tool 模式无 C4）。
+
 ## 0.13.0 — 2026-12-10（缓存安全仿真）
 
 - `src/engine/cache-sim.js`：fake-ctx 多 turn 会话仿真；消息创建即 `Object.freeze`（改写会抛错）；输出前缀哈希链与预算统计。
