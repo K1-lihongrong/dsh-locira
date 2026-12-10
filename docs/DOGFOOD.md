@@ -25,9 +25,21 @@
 | impact src/engine/invariants.js | 第 1 层 7 个引用方（cli/build/impact/render/rules…） |
 | ci | ok=true、drift=false |
 
+## 目标仓库 3：dsh-multiver（Rust/JS/Vue，206 文件）
+
+| 步骤 | 结果 |
+|---|---|
+| init | 206 文件 / 1,883 symbols / 8 模块；611KB；**671ms** |
+| refresh（无变化） | 复用 206、解析 0、**227ms**；digest 不变 |
+| find "version id domain struct" | 命中 `src-tauri/src/domain.rs:10-27`（清单 89 token） |
+| impact src-tauri/src/domain.rs | **第 1 层 10 个引用方**、第 2 层 4 个；图 243 条相对边 |
+| ci | ok=true、drift=false |
+
+**本轮修掉的真问题**：Rust 用 `crate::/self::/super::` 而不是相对路径，之前 impact 对 Rust 文件返回 **0**。补上 Rust 模块路径解析后，`domain.rs` 的直接引用方从 0 变成 10，依赖边从 189 变成 243。这再次说明：**跨语言能力取决于索引/解析的成熟度，而不是架构本身**。
+
 ## 结论
 
-- 整条链路（init → refresh → find → impact → check → progress → ci → doctor）在两个规模差 260 倍的仓库上都跑通；
+- 整条链路（init → refresh → find → impact → check → progress → ci → doctor）在 **TS 大仓（18,866 文件）**、**自举小仓（72 文件）**、**Rust 仓（206 文件）** 三种形态上都跑通；
 - 增量刷新的收益可量化（28.3s → 6.9s）；
 - 交接页在 18k 文件仓库上 545 token，仍远低于 1,500 预算。
 

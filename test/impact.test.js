@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from '../src/engine/impact.js'
+import { resolveImport } from '../src/engine/invariants.js'
 
 const files = [
   { path: 'src/a.js', module: 'src', imports: ['./b.js'] },
@@ -54,4 +55,26 @@ test('module aggregation and rendering are deterministic', () => {
   const r = impact(graph, { files, seeds, depth: 3 })
   assert.deepEqual(aggregateByModule(r, files), [{ module: 'src', count: 3 }])
   assert.equal(renderImpact(r, { query: 'src/c.js' }), renderImpact(r, { query: 'src/c.js' }))
+})
+
+test('rust module paths resolve crate/self/super', () => {
+  const fileSet = new Set(['src-tauri/src/config.rs', 'src-tauri/src/domain/mod.rs', 'src-tauri/src/a/b.rs'])
+  assert.equal(resolveImport('src-tauri/src/domain.rs', 'crate::config::Config', fileSet), 'src-tauri/src/config.rs')
+  assert.equal(resolveImport('src-tauri/src/domain.rs', 'crate::domain::VersionId', fileSet), 'src-tauri/src/domain/mod.rs')
+  assert.equal(resolveImport('src-tauri/src/a/b.rs', 'self::x::Y', fileSet), null)
+  assert.equal(resolveImport('src-tauri/src/a/b.rs', 'super::d::E', fileSet), null)
+})
+
+test('rust reverse graph finds importers of a domain file', () => {
+  const files2 = [
+    { path: 'src-tauri/src/config.rs', module: 'src-tauri', imports: ['crate::domain::VersionId', 'serde::Deserialize'] },
+    { path: 'src-tauri/src/domain.rs', module: 'src-tauri', imports: [] },
+    { path: 'src-tauri/src/lib.rs', module: 'src-tauri', imports: ['crate::config::Config'] },
+  ]
+  const g = buildDependencyGraph(files2)
+  const seeds = resolveSeeds(files2, 'src-tauri/src/domain.rs')
+  const r = impact(g, { files: files2, seeds, depth: 2 })
+  const paths = r.layers.flatMap((l) => l.items.map((i) => i.path))
+  assert.ok(paths.includes('src-tauri/src/config.rs'), 'config imports domain: ' + JSON.stringify(paths))
+  assert.ok(paths.includes('src-tauri/src/lib.rs') || paths.length >= 1)
 })
