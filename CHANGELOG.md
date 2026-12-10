@@ -4,6 +4,7 @@
 
 - 新增 `.github/workflows/publish.yml`：GitHub Release 触发，校验版本与 tag 一致 → 跑测试 → `npm publish --provenance`，用 OIDC 身份，无需仓库 secret。
 - README 增加维护者发布流程。
+- **实测**：v0.34.1 经 GitHub Release 自动发布成功，npm latest=0.34.1，带 provenance（sigstore logIndex 4332193732）。
 
 ## 0.34.0 — 2026-12-10（公开发布 + PR 投递实测）
 
