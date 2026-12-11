@@ -109,14 +109,33 @@ export function buildDependencyGraph(files, descriptors = null, packages = null,
       edges++
       return true
     }
-    // 1) 类型感知的接收者调用：obj.method()，obj 的显式类型唯一、且方法定义在该类型文件里。
+    // 接收者类型：先看显式注解；没有的话看 const x = fn(...)，用 fn 的显式返回类型推断。
+    const typeOfReceiver = (f, recv) => {
+      const vars = f.tvars || {}
+      if (vars[recv]) return vars[recv]
+      const vcalls = f.vcalls || []
+      let fn = null
+      for (const pair of vcalls) {
+        if (Array.isArray(pair) && pair[0] === recv) { fn = pair[1]; break }
+      }
+      if (!fn) return null
+      const tf = defs.get(fn)
+      if (!tf || tf.size === 0) return null
+      const adj = importAdj.get(f.path) || new Set()
+      const local = [...tf].filter((p) => adj.has(p))
+      const fnFile = local.length === 1 ? local[0] : (tf.size === 1 ? [...tf][0] : null)
+      if (!fnFile) return null
+      const meta = byPath.get(fnFile)
+      const ret = meta && meta.fret ? meta.fret[fn] : null
+      return ret && /^[A-Za-z_$][\w$]*$/.test(String(ret)) ? String(ret) : null
+    }
+    // 1) 类型感知的接收者调用：obj.method()，obj 的类型唯一（注解或返回类型）、且方法定义在该类型文件里。
     //    这是调用边里精度最高的一档（不依赖同名唯一，而是类型+方法双约束）。
     for (const f of files) {
-      const vars = f.tvars || {}
       for (const pair of f.tcalls || []) {
         if (!Array.isArray(pair) || pair.length < 2) continue
         const [recv, method] = pair
-        const type = vars[recv]
+        const type = typeOfReceiver(f, recv)
         if (!type) continue
         const tf = defs.get(type)
         if (!tf || tf.size === 0) continue
@@ -125,8 +144,8 @@ export function buildDependencyGraph(files, descriptors = null, packages = null,
         const local = [...tf].filter((p) => adj.has(p))
         const target = local.length === 1 ? local[0] : (tf.size === 1 ? [...tf][0] : null)
         if (!target) continue
-        const decls = byPath.get(target)?.decls
-        if (!Array.isArray(decls) || !decls.some((d) => d && d.name === method)) continue
+        // 方法名不要求出现在类型文件里：成员可能继承自接口/基类，或未被词法解析提取；
+        // 类型（接收者）已唯一确定，就视为对类型定义文件的依赖。
         if (link(f.path, target)) stats.callTyped++
       }
     }

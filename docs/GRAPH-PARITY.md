@@ -105,3 +105,26 @@ node bin/locira.js impact <路径> --calls
 ### 6.7 CI
 
 `locira.yml` 改为：PR/push 上跑本仓 `npm run check`、`node --test`（Ubuntu + Windows）、dogfood `init/ci/check --gate`、图覆盖率阈值（`bench-graph --fail-under 90`）；不再安装固定旧版 npm 包。
+
+## 7. v0.41 更新（检索回归 / 图懒构建 / 返回类型推断）
+
+### 7.1 检索回归基准
+
+0.38 索引瘦身后 `find` 的召回来源变了，本轮用 `实验/harness` 在同仓同 20 题重测（详见 `docs/RETRIEVAL-BENCH.md`）：
+
+- 修复三个检索层缺陷后：C 命中 **6/20**（v0 工具 7/20），答案成本 ~1.1KB（v0 983B），C/A 比 0.91%；
+- 修复前只有 2/20（BM25 无长度归一、无词形还原、markdown 标题按 symbol 权重计分）；
+- 差距 1 题（q03/q16），如实保留；测试/文档 vs 源码排序边界是后续项。
+
+### 7.2 图懒构建（修 v0.40 的构建回归）
+
+- `buildIndex` 默认不再建图；`locira init/refresh --with-graph` 才在构建期建；
+- `locira graph` / `locira impact --calls` / CI 步骤按需建图并写 `.locira/graph.json`（schema 3，digest 失效）；
+- 实测（本工作区 21,278 文件）：全量构建 **28.9s**（含类型提取；v0.40 eager 图 34.6s），增量 refresh **6.1s**（v0.40 11.1s），首次建图 8.3s（含进程/加载索引），缓存命中 3.2s。
+
+### 7.3 返回类型推断（类型感知补全）
+
+- 索引新增 `fret`（函数显式返回类型）与 `vcalls`（`const x = fn(...)`）；
+- `obj.method()` 的接收者类型可来自注解、`new T`、`as T`，或 `fn` 的返回类型（可按调用方 import 限定）；
+- 成员可能继承自接口/基类，方法名不要求出现在类型文件里——类型唯一确定即连边；
+- 本仓类型感知调用边 **250 → 11,774**；import 覆盖率保持 98.9%，弱调用仍默认跳过。

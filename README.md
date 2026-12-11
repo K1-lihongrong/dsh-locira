@@ -2,7 +2,7 @@
 
 > 一个独立的 DeepSeek Harness 插件：给编码 Agent 提供**渐进式仓库记忆**（低成本定位 → 最小读取 → 可选约束执行）。
 >
-> 状态：**v0.40.0（public beta）**。GitHub：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira 。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B、PR 评论投递、npm 发布（Trusted Publishing）、**激活层 L0/L1/L2**（中性 C1 + /locira 初始化 + 未初始化引导 + composer chip + 一键初始化）。v0.36.1 起 chip 与原生「会话统计 / token 用量」同款药丸样式，展开为锚定弹出面板；v0.37.0 起面板只回答三问，「初始化 / 立即刷新」零模型调用，规则与索引变更在当前会话即时生效；v0.38.0 起 `files.jsonl` 只留文件级信息（声明移入 `symbols.jsonl`、文档类只留骨架），面板按「每文件成本 / 骨架」展示（比例型指标已移除）；v0.39.0 起依赖图追平 Graphify 的源码静态档：包名/exports 解析、扩展回退、`EXTRACTED/INFERRED/AMBIGUOUS` 置信度、调用边（`impact --calls`），内部 import 覆盖率 41.5%→99.1%（DSH 实测）。v0.40.0 起调用边默认强连接+类型感知（精度优先，弱调用 `--calls-all`）、依赖图缓存 `locira graph`、tsconfig 别名、Lua/Bash/PowerShell 描述符。
+> 状态：**v0.41.0（public beta）**。GitHub：https://github.com/K1-lihongrong/dsh-locira ｜ npm：https://www.npmjs.com/package/dsh-locira 。已完成：C1–C5、CLI 19 命令、三仓 dogfood、真宿主 mock 矩阵、真实 provider 缓存 A/B、PR 评论投递、npm 发布（Trusted Publishing）、**激活层 L0/L1/L2**（中性 C1 + /locira 初始化 + 未初始化引导 + composer chip + 一键初始化）。v0.36.1 起 chip 与原生「会话统计 / token 用量」同款药丸样式，展开为锚定弹出面板；v0.37.0 起面板只回答三问，「初始化 / 立即刷新」零模型调用，规则与索引变更在当前会话即时生效；v0.38.0 起 `files.jsonl` 只留文件级信息（声明移入 `symbols.jsonl`、文档类只留骨架），面板按「每文件成本 / 骨架」展示（比例型指标已移除）；v0.39.0 起依赖图追平 Graphify 的源码静态档：包名/exports 解析、扩展回退、`EXTRACTED/INFERRED/AMBIGUOUS` 置信度、调用边（`impact --calls`），内部 import 覆盖率 41.5%→99.1%（DSH 实测）。v0.40.0 起调用边默认强连接+类型感知（精度优先，弱调用 `--calls-all`）、依赖图缓存 `locira graph`、tsconfig 别名、Lua/Bash/PowerShell 描述符；v0.41.0 修复检索层回归（BM25 长度归一/词形还原/标题计分），图改为按需构建，类型感知增加返回类型推断（本仓 11,774 条）。
 
 给编码 Agent 的**渐进式仓库记忆**：用尽可能少的上下文，拿到当前这一步真正需要的仓库信息。
 

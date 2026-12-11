@@ -8,7 +8,7 @@ import { evaluateDependencyRules } from '../src/engine/invariants.js'
 import { buildDependencyGraph } from '../src/engine/impact.js'
 import { buildIndex } from '../src/engine/build.js'
 import { loadIndex } from '../src/engine/search.js'
-import { readGraph } from '../src/engine/graphcache.js'
+import { readGraph, loadOrBuildGraph } from '../src/engine/graphcache.js'
 import { loadDescriptors } from '../src/engine/descriptors.js'
 import { parseWithDescriptor } from '../src/engine/parse.js'
 import { fileURLToPath } from 'node:url'
@@ -89,6 +89,16 @@ test('类型感知调用：obj.method() 的类型唯一且方法存在才连边'
   assert.ok(g.forward.get('src/a.ts').has('src/b.ts'))
 })
 
+test('返回类型推断：const x = make() 用 make 的显式返回类型消歧', () => {
+  const files = [
+    { path: 'src/a.ts', module: 'src', imports: ['./b'], decls: [], calls: [], vcalls: [['svc', 'make']], tcalls: [['svc', 'run']] },
+    { path: 'src/b.ts', module: 'src', imports: [], decls: [{ name: 'make', kind: 'function' }, { name: 'Service', kind: 'class' }, { name: 'run', kind: 'method' }], calls: [], fret: { make: 'Service' } },
+  ]
+  const g = buildDependencyGraph(files, null, null, { includeCalls: true })
+  assert.equal(g.stats.callTyped, 1)
+  assert.ok(g.forward.get('src/a.ts').has('src/b.ts'))
+})
+
 test('tsconfig paths 别名：@/* → src/*', () => {
   const files = new Set(['src/x.ts'])
   const aliases = [{ dir: '', baseUrl: '.', paths: [{ pattern: '@/*', targets: ['src/*'] }] }]
@@ -124,19 +134,35 @@ test('构建产出调用名，且不把本文件声明名当调用', async () =>
   fs.rmSync(root, { recursive: true, force: true })
 })
 
-test('graph.json 缓存：digest 匹配时命中，索引重建后失效', async () => {
+test('图默认懒构建：init 不写 graph.json，首次 graph 请求才建并缓存', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'locira-gcache-'))
   fs.mkdirSync(path.join(root, 'src'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'src', 'a.ts'), "export function a() { return 1 }\n")
-  await buildIndex({ repoRoot: root, outDir: path.join(root, '.locira'), writeSkill: false, quiet: true })
-  const idx = await loadIndex(path.join(root, '.locira'))
+  fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'export function a() { return 1 }\n')
+  const indexDir = path.join(root, '.locira')
+  await buildIndex({ repoRoot: root, outDir: indexDir, writeSkill: false, quiet: true })
+  const meta = JSON.parse(fs.readFileSync(path.join(indexDir, 'meta.json'), 'utf8'))
+  assert.equal(meta.graph, undefined, '默认构建不应写 meta.graph')
+  assert.equal(fs.existsSync(path.join(indexDir, 'graph.json')), false, '默认构建不应写 graph.json')
+  const idx = await loadIndex(indexDir)
+  const ds = await loadDescriptors(HERE_LANGS)
+  const first = await loadOrBuildGraph(indexDir, idx, ds, {})
+  assert.equal(first.cached, false)
+  assert.ok(fs.existsSync(path.join(indexDir, 'graph.json')))
+  const digest = String(meta.filesJsonlDigest) + ':' + String(meta.tsconfigDigest || '')
+  const hit = await readGraph(indexDir, digest)
+  assert.ok(hit && hit.cached, 'digest 匹配应命中缓存')
+  assert.equal((await readGraph(indexDir, 'deadbeef')), null, 'digest 不匹配应失效')
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('--with-graph：构建时同步写 meta.graph 与 graph.json', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'locira-geager-'))
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'export function a() { return 1 }\n')
+  await buildIndex({ repoRoot: root, outDir: path.join(root, '.locira'), writeSkill: false, quiet: true, graph: true })
   const meta = JSON.parse(fs.readFileSync(path.join(root, '.locira', 'meta.json'), 'utf8'))
-  assert.ok(meta.graph && meta.graph.edges >= 0)
-  const cached = await readGraph(path.join(root, '.locira'), meta.graph.filesDigest)
-  assert.ok(cached && cached.cached, 'digest 匹配应命中缓存')
+  assert.ok(meta.graph && meta.graph.schemaVersion === 2)
   assert.ok(fs.existsSync(path.join(root, '.locira', 'graph.json')))
-  const stale = await readGraph(path.join(root, '.locira'), 'deadbeef')
-  assert.equal(stale, null, 'digest 不匹配应失效')
   fs.rmSync(root, { recursive: true, force: true })
 })
 

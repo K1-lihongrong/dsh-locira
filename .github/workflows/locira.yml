@@ -35,5 +35,7 @@ jobs:
         run: node bin/locira.js ci --index .locira --root .
       - name: Constraint gate
         run: node bin/locira.js check --root . --gate
+      - name: Build dependency graph cache (lazy path)
+        run: node bin/locira.js graph
       - name: Graph regression gate (import coverage >= 90%)
         run: node scripts/bench-graph.mjs --calls --index .locira --fail-under 90

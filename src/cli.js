@@ -33,7 +33,7 @@ const descriptors = () => {
 const HELP = [
   'locira —— 仓库记忆 CLI',
   '用法：',
-  '  locira init [--root <仓库>] [--out <目录>]       构建/重建索引（默认 <仓库>/.locira）',
+  '  locira init [--root <仓库>] [--out <目录>] [--with-graph]  构建/重建索引（默认 <仓库>/.locira）',
   '  locira refresh                                   同 init（M1 全量重建；M2 起增量）',
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
@@ -60,7 +60,7 @@ const HELP = [
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '', yes: false, readOnly: false, noSkill: false, calls: false, callsAll: false, rebuild: false }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '', yes: false, readOnly: false, noSkill: false, calls: false, callsAll: false, rebuild: false, withGraph: false }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -74,6 +74,7 @@ function parseArgs(argv) {
     if (a === '--calls') { opts.calls = true; continue }
     if (a === '--calls-all') { opts.calls = true; opts.callsAll = true; continue }
     if (a === '--rebuild') { opts.rebuild = true; continue }
+    if (a === '--with-graph') { opts.withGraph = true; continue }
     if (a === '--json') { opts.json = true; continue }
     if (a === '--history') { opts.history = true; continue }
     if (a === '--keep') { opts.keep = Number(argv[++i]); continue }
@@ -167,7 +168,7 @@ export async function main(argv) {
     }
     if (cmd === 'init' || cmd === 'refresh') {
       const outDir = path.resolve(opts.out || indexDir)
-      const summary = await buildIndex({ repoRoot: root, outDir, incremental: cmd === 'refresh', writeSkill: !opts.noSkill })
+      const summary = await buildIndex({ repoRoot: root, outDir, incremental: cmd === 'refresh', writeSkill: !opts.noSkill, graph: opts.withGraph })
       const filesHash = digest(await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8'))
       console.log(JSON.stringify({
         ok: true,

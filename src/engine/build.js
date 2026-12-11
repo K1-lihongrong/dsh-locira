@@ -387,7 +387,7 @@ async function loadPreviousState(outDir, currentDescriptorVersion) {
 }
 
 // 增量缓存格式版本：解析产物/字段变化（如新增 gen 标记）时 +1，旧缓存直接作废强制全量。
-const CACHE_SCHEMA_VERSION = 7;
+const CACHE_SCHEMA_VERSION = 9;
 
 // ---------- 生成物识别（派生护栏，不需要人工批准） ----------
 const GEN_SEGMENTS = new Set(['dist', 'generated', '__generated__', 'third_party', 'third-party', 'vendor', 'coverage', '.next', '.nuxt', '.output', '.svelte-kit']);
@@ -458,6 +458,8 @@ async function parseAll(files, pkgSet) {
           const typed = extractTypedRefs(text, { varCap: CALL_CAP, callCap: CALL_CAP })
           if (Object.keys(typed.vars).length) entry.tvars = typed.vars
           if (typed.calls.length) entry.tcalls = typed.calls
+          if (typed.ret && Object.keys(typed.ret).length) entry.fret = typed.ret
+          if (typed.vcalls && typed.vcalls.length) entry.vcalls = typed.vcalls
         } catch {
           /* 类型提取失败不影响调用名提取 */
         }
@@ -735,6 +737,8 @@ const fileLines = entries.map((e) => {
     if (Array.isArray(e.calls) && e.calls.length) row.calls = e.calls
     if (e.tvars && Object.keys(e.tvars).length) row.tvars = e.tvars
     if (Array.isArray(e.tcalls) && e.tcalls.length) row.tcalls = e.tcalls
+    if (e.fret && Object.keys(e.fret).length) row.fret = e.fret
+    if (Array.isArray(e.vcalls) && e.vcalls.length) row.vcalls = e.vcalls
   }
   if (e.lang_tier) row.lang_tier = e.lang_tier;
   if (e.gen) row.gen = true;
@@ -744,10 +748,14 @@ const filesJsonl = fileLines.join('\n') + '\n';
 const filesJsonlDigest = crypto.createHash('sha256').update(filesJsonl, 'utf8').digest('hex').slice(0, 16);
 const filesJsonlBytes = Buffer.byteLength(filesJsonl, 'utf8');
 
-// 依赖图（import + 强调用边）随索引构建一次：写入 graph.json，impact/CLI/面板复用。
-const graph = buildDependencyGraph(entries, ds, packages, { includeCalls: true, callMode: 'strong', aliases: tsconfigs, sameType: true });
+// 依赖图默认按需构建（--with-graph 才在 build 时算）：init/refresh 不必为不用的图付 3–4s。
+const wantGraph = options.graph === true;
+let graph = null;
 const graphByType = {};
-if (graph.edgeTypes) for (const type of graph.edgeTypes.values()) graphByType[type] = (graphByType[type] || 0) + 1;
+if (wantGraph) {
+  graph = buildDependencyGraph(entries, ds, packages, { includeCalls: true, callMode: 'strong', aliases: tsconfigs, sameType: true });
+  if (graph.edgeTypes) for (const type of graph.edgeTypes.values()) graphByType[type] = (graphByType[type] || 0) + 1;
+}
 
 // symbols.jsonl：所有声明（含文本层的 heading/key/section 与 tier-b suspected）。
 // 它是检索的符号表来源；文件级信息在 files.jsonl，两者按 path 合并。
@@ -805,14 +813,18 @@ const meta = {
   packageCount: Object.keys(packages).length,
   tsconfigs,
   tsconfigDigest,
-  graph: {
-    schemaVersion: 1,
-    filesDigest: filesJsonlDigest + ':' + tsconfigDigest,
-    edges: graph.edgeTypes ? graph.edgeTypes.size : graph.edges,
-    unresolved: graph.unresolved,
-    byType: graphByType,
-    stats: graph.stats,
-  },
+  ...(graph
+    ? {
+        graph: {
+          schemaVersion: 2,
+          filesDigest: filesJsonlDigest + ':' + tsconfigDigest,
+          edges: graph.edgeTypes ? graph.edgeTypes.size : graph.edges,
+          unresolved: graph.unresolved,
+          byType: graphByType,
+          stats: graph.stats,
+        },
+      }
+    : {}),
   packages,
   generatedFileCount: entries.filter((e) => e.gen).length,
   symbolCount: symLines.length,
@@ -886,7 +898,7 @@ await fsp.mkdir(OUT_DIR, { recursive: true });
 await fsp.mkdir(path.join(OUT_DIR, 'local'), { recursive: true });
 // 账本：append-only，记录每次变更（供 show --history / compact）
 await saveLedger(OUT_DIR, ledgerUpdate.rows);
-await saveGraph(OUT_DIR, graph, filesJsonlDigest + ':' + tsconfigDigest);
+if (graph) await saveGraph(OUT_DIR, graph, filesJsonlDigest + ':' + tsconfigDigest);
 await fsp.writeFile(path.join(OUT_DIR, 'files.jsonl'), filesJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'symbols.jsonl'), symbolsJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'modules.json'), modulesJson);

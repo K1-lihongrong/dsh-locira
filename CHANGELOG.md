@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.41.0 — 2026-12-11（检索回归修复 / 图懒构建 / 返回类型推断）
+
+- **检索修复**：`find` 补上 BM25 文档长度归一、词形还原（splitWords→STOP→stem）、markdown 标题改按 `doc` 权重计分、声明名 idf 加权 + 导出加成、why 列出前 3 个命中声明名。检索基准从 2/20 回到 **6/20**（v0 工具 7/20），答案成本 ~1.1KB，详见 `docs/RETRIEVAL-BENCH.md`。
+- **图懒构建**：`buildIndex` 默认不再构建依赖图（v0.40 每次 init/refresh 多付 3.6s）；新增 `locira init/refresh --with-graph`，`locira graph` / `impact --calls` / CI 按需建图并缓存（schema 3）。实测全量 28.9s、增量 6.1s（v0.40 分别为 34.6s / 11.1s）。
+- **返回类型推断**：新增 `fret`（函数返回类型）与 `vcalls`（`const x = fn(...)`），`obj.method()` 的接收者类型可由返回类型推断；成员忽略方法存在性（继承/未提取情况），类型唯一即连边。本仓类型感知调用边 **250 → 11,774**。
+- **缓存**：解析缓存 schema 9（新增 fret/vcalls 字段）；图缓存 schema 3。
+- 测试：`node --test` 全绿（新增懒构建/返回类型推断断言）；真宿主 mock e2e 通过。
 ## 0.40.0 — 2026-12-11（调用精度 / 图缓存 / 别名 / 描述符 / CI）
 
 - **CI 修复**：`locira.yml` 现在在 PR/push 上跑本仓 `npm run check` + `node --test`（Ubuntu/Windows 矩阵）、dogfood `init → ci（零 diff）→ check --gate`、图基准阈值（`--fail-under 90`）；不再 `npm i dsh-locira@0.34.0` 测旧包。
