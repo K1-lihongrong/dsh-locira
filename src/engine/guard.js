@@ -11,7 +11,7 @@
 import path from 'node:path'
 import { globToRegExp, isEnforceable } from './invariants.js'
 import { extractImports as extractImportsByDescriptor } from './parse.js'
-import { descriptorFor, resolveSpecPath } from './importpath.js'
+import { descriptorFor, resolveSpecPath, resolveEdge } from './importpath.js'
 
 export { descriptorFor }
 
@@ -83,6 +83,13 @@ export function resolveSpec(filePath, spec, desc, files) {
 
 const EXT_GUESS = ['', '.ts', '.tsx', '.js', '.mjs', '.py', '.go', '.rs', '.java', '.kt', '.php', '.rb', '.cs', '.c', '.cc', '.cpp', '.h']
 
+/** 路径级匹配：守卫拿到的 target 可能没有扩展名（只求路径），目录形态与扩展名都要能命中。 */
+function matchesEdgeTo(globs, target) {
+  if (matchesTo(globs, target)) return true
+  for (const ext of EXT_GUESS) if (ext && matchesTo(globs, target + ext)) return true
+  return false
+}
+
 function matchesTo(globs, target) {
   // 目录形态（`src/pay/`）也参与匹配：`to: ['src/pay/**']` 要能命中「导入了 src/pay 这个模块」。
   const candidates = [target + '/']
@@ -98,7 +105,7 @@ function matchesTo(globs, target) {
  * 判定一次编辑是否违反规则。
  * @returns null | {ruleId, from, to, spec, severity, mode}
  */
-export function checkEdit({ rules = [], filePath = '', addedText = '', descriptors = null, files = null } = {}) {
+export function checkEdit({ rules = [], filePath = '', addedText = '', descriptors = null, files = null, packages = null } = {}) {
   if (!filePath || !addedText) return null
   const desc = descriptors ? descriptorFor(filePath, descriptors) : null
   // 索引路径集合（用于「向上找 marker」判 crate 根）；按需构建，只算一次。
@@ -117,10 +124,12 @@ export function checkEdit({ rules = [], filePath = '', addedText = '', descripto
     if (!(rule.from || []).some((g) => globToRegExp(g).test(filePath))) continue
     if ((rule.exempt || []).some((g) => globToRegExp(g).test(filePath))) continue
     for (const spec of specs) {
-      const target = resolveSpec(filePath, spec, desc, files ? filesFor() : null)
-      if (!target) continue
-      if (matchesTo(rule.to || [], target)) {
-        return { ruleId: rule.id, from: filePath, to: target, spec, severity: rule.severity, mode: rule.kind }
+      // 守卫只求「路径」，不要求目标文件已存在（新建文件/未索引文件也要能判）；
+      // 包名按 packages 映射解析；多候选仍按 AMBIGUOUS 处理（不判，避免误拦）。
+      const edge = resolveEdge(filePath, spec, desc, files ? filesFor() : new Set(), { packages, requireFile: false })
+      if (!edge || !edge.target) continue
+      if (matchesEdgeTo(rule.to || [], edge.target)) {
+        return { ruleId: rule.id, from: filePath, to: edge.target, spec, severity: rule.severity, mode: rule.kind, confidence: edge.confidence }
       }
     }
   }

@@ -35,10 +35,9 @@ test('upsert replaces by id', () => {
   assert.equal(rows[0].reason, 'new')
 })
 
-test('scaffold provides draft example and unrecoverable decisions template', () => {
+test('scaffold starts with an empty rule list (no dead example draft)', () => {
   const s = scaffoldFiles()
-  assert.equal(s.invariants.rules.length, 1)
-  assert.equal(s.invariants.rules[0].status, 'draft')
+  assert.deepEqual(s.invariants.rules, [])
   assert.ok(s.decisions.includes('unrecoverable: true'))
 })
 
@@ -58,6 +57,13 @@ test('createRule validates and always writes draft', () => {
   assert.throws(() => createRule({ id: 'x', kind: 'forbidden_dependency', from: [], to: ['b'] }), /缺少 --from/)
   assert.throws(() => createRule({ id: 'x', kind: 'forbidden_dependency', from: ['a'] }), /缺少 --to/)
   assert.throws(() => createRule({ kind: 'forbidden_dependency', from: ['a'], to: ['b'] }), /缺少 --id/)
+})
+
+test('createRule keeps evidence and origin for the approver', () => {
+  const r = createRule({ id: 'inv_ev', kind: 'forbidden_dependency', from: ['src/a/**'], to: ['src/b/**'], reason: '边界', evidence: '对话 2026-12-11；src/a/x.ts:12 曾越界', origin: { session: 's1' } })
+  assert.equal(r.evidence, '对话 2026-12-11；src/a/x.ts:12 曾越界')
+  assert.deepEqual(r.origin, { session: 's1' })
+  assert.equal(r.status, 'draft')
 })
 
 test('removeRule removes by id or throws', () => {

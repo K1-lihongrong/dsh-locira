@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.39.0 — 2026-12-11（依赖图追平：包名解析、调用边、置信度）
+
+- **包名解析**：索引构建时收集 `package.json` / `Cargo.toml` / `go.mod` 的包名 → 目录映射（`meta.packages`，本仓 484 个包名）；解析 `@scope/pkg/sub` 时同时尝试 `exports`/`main`（含 `*` 子路径）与 `src/`/`lib/` 约定，并把 `lib/**` 构建产物回推到 `src/**` 源码。内部 import 覆盖率：DSH 41.5% → **99.1%**、本工作区 42.0% → **98.9%**、multiver 100%。
+- **边置信度**：解析结果带 `EXTRACTED`（相对/描述符/包映射命中）/ `INFERRED`（扩展名回退）/ `AMBIGUOUS`（多候选，不连边）；`check`、`impact` 输出置信度分布；预检守卫对 `AMBIGUOUS` 不判（避免误拦）。
+- **扩展名回退**：ESM TS 的 `import './x.js'` 能解析到 `x.ts/.tsx`、`mjs→mts`、`cjs→cts`。
+- **非代码资源**：图片/字体/样式/媒体不再计入内部边（不进覆盖率分母）。
+- **调用边**：语言无关词法提取（标识符 + `(`），减去本文件声明名后按「唯一符号名」解析成边（`INFERRED`；同名多定义算 `AMBIGUOUS`）。`locira impact <路径> --calls` 与 `/locira 影响 <路径> --calls` 可把调用关系纳入影响面（本仓 40,651 条、DSH 48,515 条）。
+- **基准脚本**：`scripts/bench-graph.mjs`（`--calls`、`--build --repo`），在 DSH、multiver、本工作区三个索引上给出改前/改后对比；详见 `docs/GRAPH-PARITY.md`。
+- **索引格式**：`files.jsonl` 新增可选 `calls` 数组；`meta.packages`/`packageCount`；增量缓存 schema 版本升到 4（旧缓存自动作废全量重建）。
+- **与 Graphify 的差距（如实）**：语言覆盖 ~23 描述符 vs ~40 语言；调用边是词法级、无类型/接收者消歧；不支持框架接线与运行时 `observed` 边；无跨仓 `same_type_as`。详见 GRAPH-PARITY §4。
+- 测试：`node --test` 全绿（新增 `test/graph.test.js`：包名/exports 映射、扩展回退、歧义不判、调用边、构建产出）；真宿主 mock e2e 通过。
+## 0.38.0 — 2026-12-11（索引瘦身：files.jsonl 只留文件级信息）
+
+- **索引格式变更（向后兼容读）**：`files.jsonl` 不再内联 `decls`/`exports`，声明只在 `symbols.jsonl`（现在包含全部声明：14 万条、含文本层 heading/key/section 与 tier-b）。文档类文件（`isDoc`，如 md）只写骨架字段（path/lang/bytes/lines）。检索 `loadIndex` 合并两份产物；旧索引缺 `symbols.jsonl` 时退回内联声明，跑一次 `/locira 刷新` 即升级。
+- **增量缓存改成完整解析结果**：新增本机 `local/entries.jsonl`（不提交），增量刷新直接复用 entries（含 decls/doc/imports），不再从瘦身后的 `files.jsonl` 反推——零 diff / 复用语义不变。
+- **预算指标换成可执行的每文件口径**：`meta.budget` 增加 `filesJsonlPerFileBytes` / `schemaFloorPerFileBytes` / `targets` / `meetsTargets`；面板「详情」显示 **清单 623B/文件 · 骨架 393B**（目标 ≤1.5KB / ≤400B），**面板不再显示任何比例型告警**。`meta.budget` 里的 `capPct/capBytes/exceedsCap/filesJsonlPctOfRepoSourceTokens` 一并删除——实验目录 12 个仓库的中位数是「files.jsonl 占源码 20.8%、骨架 3.6%」，这类比例对多文件仓库不可达，留着只会误导。
+- **本仓实测**：`files.jsonl` 28.26MB → **13.13MB**（1,340B → 623B/文件），files+modules+meta 占源码 17.5% → **8.2%**；`symbols.jsonl` 18.7MB → 30.4MB（本机派生、不提交）；索引总量 47.4MB → 43.9MB。
+- **检索不变**：find/show/check/impact、守卫、账本仍按同一职责工作；symbols 只在 `loadIndex` 合并，`show` 的声明数、`find` 的符号权重来源不变。
+- 测试：`node --test` 全绿（155 项，新增/更新增量零 diff、per-file 预算、文档类骨架、客户端详情口径等断言）；真宿主 mock e2e 通过。
+
+## 0.37.0 — 2026-12-11（交互优先：一键修好 + 变更即时生效）
+
+- **面板只回答三个问题**：能不能用（状态）、值不值得信（构建时间 + 是否落后）、这次帮上我了吗（本会话计数）。静态指标（模块/符号/体积/token/预算/语言/规则/版本）收进「详情」折叠，仓库路径也从主视图移到详情。chip 保持原生药丸样式，索引落后时加一个琥珀色圆点。
+- **动作零模型调用**：面板「初始化 / 立即刷新」改走 `binding.session.command('/locira 初始化' | '/locira 刷新')`，直接执行宿主斜杠命令；旧宿主才降级为 `session.prompt` 或复制命令。
+- **`/locira 刷新` 真执行**：新增 `refreshRepo`（`buildIndex({incremental:true, writeSkill:false})`），并新增 `locira_refresh` 工具；未初始化给出可操作提示，只读仓库拒绝写盘（`locira_init`、`/locira 初始化` 一并补上只读守卫）。
+- **变更即时生效**：`ensureIndex` 为每个索引目录记 `invariants.json`/`meta.json` 的 mtime，变了就丢弃缓存重载；`detectChange` 发现 digest 变化时同样清缓存。会话中批准规则、或在终端刷新索引后，**当前会话下一步即生效**，不再需要重启 DSH 或重新 init。
+- **本会话计数进投影，并且来自会话日志**：`session.finds/tokens/guards/edits/refreshedAt` 由投影 `apply` 折叠事件得到（`locira_find` 调用与结果、`source.kind='locira'` 的注入、`edit|write`、`command/run` 的刷新），**不再依赖进程内存**——重启 DSH、恢复旧会话后仍能报出同一份计数；只有注入没有定位时显示「还没定位 · 注入 X token」。`builtAt` 变化（含终端刷新）以编辑基线让「落后」黄点归零，之后的编辑重新计数。
+- **恢复的旧会话首帧有答案**：旧会话不会重新触发 `session/created`，现在投影状态带 `cwd`，`wire.view` 首次求值时同步探测一次（`stateVersion` 4），打开旧会话不再永久显示「本会话尚未上报」。
+- **真开关**：`LOCIRA_DISABLED=1` 现在等价于禁用（无 C1、无工具、投影 `enabled:false`，只留 `/locira 状态｜帮助`）；`autoRefresh` 默认改为 `manual`，设置页与 CONFIG-zh 如实说明「预留，当前不自动写盘」。
+- **投影视图扩展**：wire 增加 `builtAt/mode/stats/session`，`wire.summary` 仍为 `false`（不进 Session 摘要）。
+- **「详情」里的成本指标说人话**：`预算` 改为「索引清单占源码 17.2%（设计上限 3%，已超）」，悬浮说明「files.jsonl ÷ 源码字节；超上限是覆盖率的结构性成本，单次检索仍只注入 ≈1KB」；`规则` 改为「1 条 · 草稿 1 · 未批准，不拦编辑」，悬浮说明批准命令。避免把内部预算口径/规则状态直接当成品名抛给用户。
+- **chip 不再挤压相邻统计格**：读数改紧凑写法（`21.1k 文件`，精确值在 tooltip/面板标题）；宽度分配固定为「图标 + locira 永不缩、读数可截断」，pill `overflow:hidden`。此前窄窗口下 label 会被压成 0、读数溢出画到「上下文 / token 用量」上（就是截图里 `☰ · 21,085 文件` 直接贴住 `21%` 的原因）。
+- **面板交互细化**：语义固定——「检索」只指模型主动调用 `locira_find`，注入 token 单独显示（「还没检索过 · 注入 148 token」）；布局变化（窗口缩放 / 会话宽度 / 输入框长高）时弹出面板自动收起，不再压住相邻 composer 控件；启动瞬间若投影基线早于插件注册，显示「尚未同步」并给出「同步」按钮（`/locira 状态`，零模型调用）。
+- **规则重构成「给 Agent 用」的两层**：① 派生护栏——生成物（`dist/generated/vendor`、`@generated` 头）与 `.locira/` 产物被直接编辑时，编辑后提醒一次「改源头 / 用 /locira 刷新」，不拦、不需要批准；② 硬约束——scaffold 不再预置示例草稿，新增 `locira_propose_rule`（只写 draft，带 evidence/origin），批准只能在输入框发 `/locira 批准 <id>`（记录的 `verified_by` 是 OS 用户名）或终端 CLI；Agent 侧没有批准工具。新增 `/locira 规则` 列出草稿/生效状态。面板「详情」改为「N 条 · 生效 M · 待批准 K」+「生成物 N 个文件（编辑前提醒）」。
+- **规则守护改成 opt-in + 一键开关**：默认 `guard.enabled=false`（规则文件保留但不参与预检）；面板新增「启用规则守护」按钮（启用后若已有可硬拦规则，再出现「改为硬拦」），对应 `/locira 开启规则｜硬拦规则｜关闭规则`，写入仓库 `locira/config.json`（进 Git、可审计），零模型调用；仓库配置优先于宿主配置并即时生效。顺手修了 `setRepoConfig` 同时设置 `enabled+mode` 时丢字段的 bug。投影视图新增 `guard:{enabled,mode}` 供面板展示。
+- **规则管辖范围补齐/写明**：守卫现在也覆盖 `write` **新建文件**（整份内容算新增）；覆盖式 `write` 不判（避免把原有 import 误报成新增）。DESIGN §3.3 增加「管辖范围」表：只有 dependency 类规则有求值器；只检查索引内、可解析的 import（本仓 25.8%）；不覆盖删除/移动/动态 import/命令写入/CI。
+- **文档漂移修复 + 守卫**：SKILL.md（两份）与 QUICKSTART 不再把 `show/impact/check` 写成工具（它们只有用户命令与 CLI）；DESIGN 中过期的产物名修掉；BOUNDARIES 不再手写测试数。新增 `test/capabilities.test.js`：从运行时注册表取真实工具名，校验文档里每个 `locira_*` 工具、每个 `LOCIRA_*` 环境变量都真实存在；SKILL 与注册表一致。
+- 测试：`node --test` 全绿（新增 refresh 7 项、面板/命令通道 12 项、能力清单守卫 4 项）；真宿主 mock e2e 矩阵保持全 PASS。
+- 已知未做：自动写盘刷新（`autoRefresh`）仍是预留，见 BOUNDARIES C7。
+
+## 0.36.1 — 2026-12-11（L2 chip：修「永远检测中」+ 对齐原生统计格）
+
+- **修「一直显示检测中」**：`locira` 投影的 `init` 读的是 `header.sessionId`，而 DSH 的 `SessionHeader` 只有 `id`——状态恒为 `{ sessionId: '' }`，`wire.view` 永远 `{ known: false }`，chip 因此永远停在「检测中」并劝人初始化。改为读 `header.id`，`stateVersion` 1→2（旧 checkpoint 作废重折叠）。
+- **首帧就有答案**：新增 `probeIndexSync(root, indexDir)`（只读仓库级 `locira/config.json` 与索引 `meta.json`，绝不读 `files.jsonl`），挂在 `session/created` 的同步监听器上；打开历史会话不用先发一条消息就能显示「已索引 N 文件 / 未初始化」。`agent/pre-step`、`locira_init`、`locira_status`、`/locira 初始化｜状态` 再用真实加载结果刷新。
+- **不重复发布**：投影每个提交事件推进 `rev`，让 `wire.view` 在事件边界重新求值；值没变时返回同一冻结引用，registry 的 `Object.is` 会抑制推送。
+- **UI 与相邻统计格统一**：chip 收敛成原生 dock 药丸（12px / 20px 行高、`--dsw-radius-sm`、`--dsw-alias-label-tertiary`、悬停 `--dsw-alias-interactive-bg-hover`、14px `IconFlatListOutlineRegular`），`order` 1→10 排在「会话统计 / token 用量」之后；展开面板从 composer 上方通栏改为**锚定在 chip 上方的菜单面板**（`--dsw-specific-menu` + `elevation-prominent` + CSS 锚点与 `@position-try` 回退），portal 到 `body`；只有**确认未初始化**时才出现「一键初始化」，状态未知时不再诱导初始化。
+- **样式表随插件卸载回收**：注入 `data-plugin="dsh-locira"` 的 `<style>`，经 `ctx.effect` 清理；`Tooltip`/图标缺失时降级，不把宿主整崩。
+- **注入不再顶到用户眼前**：L1 引导、V0/V1 注入、C4 变更提醒、约束提醒全部改用 `source: { kind: 'locira', form: 'notice', summary }`。宿主按 `source.kind` 分类：只有 `'user'` 渲染成用户气泡，其余渲染成**一行折叠的「上下文注入 · locira」**（折叠行只显示一句 summary，展开才看全文）。v0.36.0 用 `kind:'user'` 注入，等于把一次性引导做成一条用户消息（真实反馈：「太吵了」）。
+- **禁用时 chip 说「已禁用」**：投影注册前移到 `enabled` 早退之前（不写盘、不注入），`wire.view` 在禁用时返回 `{ known: true, enabled: false }`，不再永远 pending 并谎称「运行后会自动上报」。
+- `inject.nudgeOncePerSession` 现在同时门控 L1 的未初始化引导（之前只门控 C3 那条，关不掉最吵的那条）；关掉即零引导。
+- 其他收口：`wire.summary: false`（装饰性读数不进 Session 摘要）；`publishActivation` 值没变时复用旧冻结引用；`session/disposed` 清理旁路表；`probeIndexSync` 与 `loadRepoConfig` 一样试两个配置候选；面板开合改为组件本地 state（切会话不再自动弹开）。
+- 测试 134/134（新增：注入来源非 user、禁用态、`session/disposed` 清理、`wire.summary`、第二个配置候选；client 用例断言禁用/未初始化/已索引三套按钮）。
+
 ## 0.36.0 — 2026-12-10（L2 一键初始化）
 
 - 新增宿主工具 `locira_init`：scaffold + buildIndex，返回文件/模块/耗时（确定性，未初始化仓库可用）。

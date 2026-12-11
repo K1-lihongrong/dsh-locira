@@ -45,7 +45,8 @@ const DECL_CAP_MODE = process.env.DECL_CAP_MODE === 'flat' ? 'flat' : 'adaptive'
 const IMPORT_CAP = Number(process.env.IMPORT_CAP || 16);
 const TITLE_CAP = Number(process.env.TITLE_CAP || 30);
 const HEADING_CAP = Number(process.env.HEADING_CAP || 48);
-const CAPS = { docMax: DOC_MAX, declCap: DECL_CAP, declCapMode: DECL_CAP_MODE, importCap: IMPORT_CAP, titleCap: TITLE_CAP, headingCap: HEADING_CAP };
+const CALL_CAP = Number(process.env.CALL_CAP || 80);
+const CAPS = { docMax: DOC_MAX, declCap: DECL_CAP, declCapMode: DECL_CAP_MODE, importCap: IMPORT_CAP, titleCap: TITLE_CAP, headingCap: HEADING_CAP, callCap: CALL_CAP };
 
 const log = (...a) => { if (!LOG_QUIET) console.error('[build]', ...a); };
 
@@ -124,7 +125,8 @@ async function scan() {
         continue;
       }
       if (!e.isFile()) continue;
-      if (name === 'Cargo.toml') manifests.push({ rel: childRel, abs: childAbs });
+      if (name === 'Cargo.toml') manifests.push({ rel: childRel, abs: childAbs, kind: 'cargo' });
+      else if (name === 'go.mod') manifests.push({ rel: childRel, abs: childAbs, kind: 'go' });
       const ext = path.extname(name).toLowerCase().slice(1);
       const known = extSet.has(ext);
       if (!known && !TIER_B) {
@@ -206,6 +208,41 @@ async function measureRepo() {
 }
 
 // ---------- per-file ----------
+/** package.json 的 exports/main 压平成 { 子路径: 目标文件 }（只保留字符串值，上限 40 条）。 */
+function flattenExports(j) {
+  const out = {}
+  const put = (k, v) => { if (typeof v === 'string' && k.startsWith('.')) out[k] = v }
+  const pickCond = (obj) => {
+    if (!obj || typeof obj !== 'object') return null
+    for (const cond of ['types', 'import', 'default', 'require']) if (typeof obj[cond] === 'string') return obj[cond]
+    return null
+  }
+  const ex = j && j.exports
+  if (ex && typeof ex === 'object') {
+    const keys = Object.keys(ex)
+    const subpaths = keys.some((k) => k.startsWith('.'))
+    if (subpaths) {
+      for (const [k, v] of Object.entries(ex)) {
+        if (typeof v === 'string') put(k, v)
+        else { const t = pickCond(v); if (t) put(k, t) }
+      }
+    } else {
+      const t = pickCond(ex)
+      if (t) put('.', t)
+    }
+  }
+  if (!out['.'] && j && typeof j.main === 'string') out['.'] = j.main
+  const capped = {}
+  for (const k of Object.keys(out).slice(0, 40)) capped[k] = out[k]
+  return capped
+}
+
+/** go.mod：取 module 路径（导入按该前缀映射到模块根）。 */
+function parseGoModule(text) {
+  const m = String(text || '').match(/^\s*module\s+(?:"([^"]+)"|(\S+))/m)
+  return { name: m ? (m[1] || m[2] || '').trim() : '' }
+}
+
 function parseCargoManifest(text) {
   let inPackage = false;
   let name = '';
@@ -248,29 +285,92 @@ function moduleOf(rel, pkgSet) {
   return { pkg: pkg === null ? '' : pkg, module: modId };
 }
 
-/** 读取上一次构建的 entries + manifest（增量刷新用）；缺失返回 null。 */
+/**
+ * 读取上一次构建的 entries + manifest（增量刷新用）；缺失返回 null。
+ * 首选 local/entries.jsonl 的完整解析结果（v0.38 起 files.jsonl 只存文件级信息，
+ * 增量复用需要 decls/doc/imports 这些解析产物）；缺它时退回旧布局并按 path 合并
+ * symbols.jsonl，保证升级过程可无损过渡。
+ */
 async function loadPreviousState(outDir) {
-  const filesPath = path.join(outDir, 'files.jsonl');
   const manifestPath = path.join(outDir, 'local', 'manifest.json');
   try {
-    const [raw, mraw] = await Promise.all([fsp.readFile(filesPath, 'utf8'), fsp.readFile(manifestPath, 'utf8')]);
+    const mraw = await fsp.readFile(manifestPath, 'utf8');
     const manifest = JSON.parse(mraw);
+    // 解析器/缓存字段变了就必须全量重建，否则会复用缺少新字段的旧条目。
+    if (manifest.schemaVersion !== CACHE_SCHEMA_VERSION) return null;
     const entries = new Map();
-    for (const line of raw.split('\n')) {
-      const t = line.trim();
-      if (!t) continue;
-      try {
-        const o = JSON.parse(t);
-        if (o && typeof o.path === 'string') entries.set(o.path, o);
-      } catch {
-        /* ignore corrupt line */
+    const collect = (text) => {
+      for (const line of text.split('\n')) {
+        const t = line.trim();
+        if (!t) continue;
+        try {
+          const o = JSON.parse(t);
+          if (o && typeof o.path === 'string') entries.set(o.path, o);
+        } catch {
+          /* ignore corrupt line */
+        }
       }
+    };
+    let full = null;
+    try {
+      full = await fsp.readFile(path.join(outDir, 'local', 'entries.jsonl'), 'utf8');
+    } catch {
+      full = null;
+    }
+    if (full) {
+      collect(full);
+      return { entries, manifest };
+    }
+    // 旧布局：files.jsonl（可能内联 decls）+ symbols.jsonl 合并
+    const raw = await fsp.readFile(path.join(outDir, 'files.jsonl'), 'utf8');
+    collect(raw);
+    try {
+      const rawSymbols = await fsp.readFile(path.join(outDir, 'symbols.jsonl'), 'utf8');
+      const declsByPath = new Map();
+      for (const line of rawSymbols.split('\n')) {
+        const t = line.trim();
+        if (!t) continue;
+        try {
+          const o = JSON.parse(t);
+          if (!o || typeof o.path !== 'string' || typeof o.name !== 'string') continue;
+          const decl = { name: o.name, kind: o.kind, line: o.line, end: o.end, exported: o.exported === true };
+          const list = declsByPath.get(o.path);
+          if (list) list.push(decl);
+          else declsByPath.set(o.path, [decl]);
+        } catch {
+          /* ignore corrupt line */
+        }
+      }
+      for (const e of entries.values()) {
+        if (!Array.isArray(e.decls)) e.decls = [];
+        const derived = declsByPath.get(e.path);
+        if (derived) e.decls = derived;
+        e.exports = e.decls.filter((d) => d && d.exported).map((d) => ({ name: d.name, kind: d.kind, line: d.line, end: d.end }));
+        if (!Array.isArray(e.imports)) e.imports = [];
+        if (!Array.isArray(e.testTitles)) e.testTitles = [];
+        if (typeof e.doc !== 'string') e.doc = null;
+      }
+    } catch {
+      /* 连 symbols 也没有：保持 entries 原样，缺 decls 的条目由 parse 重算会在下次全量修复 */
     }
     return { entries, manifest };
   } catch {
     return null;
   }
 }
+
+// 增量缓存格式版本：解析产物/字段变化（如新增 gen 标记）时 +1，旧缓存直接作废强制全量。
+const CACHE_SCHEMA_VERSION = 4;
+
+// ---------- 生成物识别（派生护栏，不需要人工批准） ----------
+const GEN_SEGMENTS = new Set(['dist', 'generated', '__generated__', 'third_party', 'third-party', 'vendor', 'coverage', '.next', '.nuxt', '.output', '.svelte-kit']);
+/** 路径命中生成目录（只认明确的生成目录；bin/、build/ 这类常放源码的不算）。 */
+function isGeneratedPath(rel) {
+  const parts = String(rel).replace(/\\/g, '/').split('/');
+  return parts.some((p) => GEN_SEGMENTS.has(p));
+}
+/** 文件头 12 行里的生成标记（@generated / DO NOT EDIT / Code generated by）。 */
+const GEN_HEADER = /(?:^|\n)\s{0,3}(?:(?:\/\/|\/\*|\*|#|<!--)\s*)?(?:@generated|do not edit|don't edit|code generated by|auto-?generated|generated by the|generated by a )/i;
 
 async function parseAll(files, pkgSet) {
   const entries = new Array(files.length);
@@ -292,6 +392,7 @@ async function parseAll(files, pkgSet) {
         continue;
       }
       stats.totalSourceBytes += f.bytes;
+      const generated = isGeneratedPath(f.rel) || GEN_HEADER.test(text.slice(0, 1200));
       if (text.includes('\r\n')) text = text.replace(/\r\n/g, '\n');
       const dir = dirOf(f.rel);
       const { pkg, module: modId } = moduleOf(f.rel, pkgSet);
@@ -313,10 +414,18 @@ async function parseAll(files, pkgSet) {
         isTest: isTestPath(f.rel),
         isDoc: false,
       };
+      if (generated) entry.gen = true;
       if (tier === 'b') entry.lang_tier = 'b';
       try {
         if (desc) engine.parseWithDescriptor(entry, text, desc, CAPS, { resolve });
         else engine.parseHeuristic(entry, text, CAPS);
+        // 调用点：语言无关词法提取，再减去本文件自己的声明名（避免把定义当调用）。
+        try {
+          const declNames = new Set((entry.decls || []).map((d) => d && d.name).filter(Boolean))
+          entry.calls = engine.extractCallNames(text, CALL_CAP).filter((n) => !declNames.has(n))
+        } catch {
+          entry.calls = []
+        }
         if (baseOf(f.rel) === 'package.json') {
           try {
             const j = JSON.parse(text);
@@ -324,7 +433,7 @@ async function parseAll(files, pkgSet) {
             if (j.name) bits.push('package ' + j.name);
             if (j.description) bits.push(String(j.description));
             if (bits.length) entry.doc = squash(bits.join(' - ')).slice(0, DOC_MAX);
-            entry.pkgDoc = { name: j.name || '', description: j.description || '' };
+            entry.pkgDoc = { name: j.name || '', description: j.description || '', map: flattenExports(j) };
           } catch {
             /* ignore */
           }
@@ -417,7 +526,6 @@ export async function buildIndex(options = {}) {
   OUT_DIR = path.resolve(options.outDir || path.join(REPO_ROOT, '.locira'));
   TEXT_TIERS = options.textTiers ?? (process.env.TEXT_TIERS === '1');
   TIER_B = options.tierB ?? (process.env.TIER_B === '1');
-  const emitSymbols = options.emitSymbols ?? false;
   const quiet = options.quiet ?? true;
   const writeSkill = options.writeSkill ?? true;
   LOG_QUIET = quiet;
@@ -443,16 +551,22 @@ for (const f of files) {
   if (baseOf(f.rel) === 'package.json') pkgSet.add(dirOf(f.rel));
 }
 const cargoMeta = new Map();
+const goMeta = new Map();
 for (const mf of manifests) {
   try {
     const mt = await fsp.readFile(mf.abs, 'utf8');
-    const info = parseCargoManifest(mt);
-    if (info.name || info.description) cargoMeta.set(dirOf(mf.rel), info);
+    if (mf.kind === 'go') {
+      const info = parseGoModule(mt);
+      if (info.name) goMeta.set(dirOf(mf.rel), info);
+    } else {
+      const info = parseCargoManifest(mt);
+      if (info.name || info.description) cargoMeta.set(dirOf(mf.rel), info);
+    }
   } catch {
     /* ignore unreadable manifest */
   }
 }
-log('package dirs:', pkgSet.size, 'cargo manifests:', cargoMeta.size);
+log('package dirs:', pkgSet.size, 'cargo manifests:', cargoMeta.size, 'go modules:', goMeta.size);
 
 // 增量：复用未变更文件的条目，只重解析变更/新增文件
 const prev = options.incremental ? await loadPreviousState(OUT_DIR) : null;
@@ -491,6 +605,29 @@ const incrementalStats = {
 };
 log('parsed:', entries.length, 'reused:', incrementalStats.reused, 'parsedNew:', incrementalStats.parsed, 'deleted:', incrementalStats.deleted, 'errors:', stats.parseErrors);
 
+// 包名 → 目录映射（依赖解析用）：npm（package.json name）/ Cargo 包名 / Go module 路径。
+// 同一包名可能出现在多个嵌套仓库（多仓工作区），保留全部条目；解析器只在唯一目标时连边。
+const packageMap = Object.create(null);
+const addPackage = (name, dir, kind, map) => {
+  const key = String(name || '').trim();
+  if (!key || (!dir && dir !== '')) return;
+  const list = packageMap[key] || (packageMap[key] = []);
+  const existing = list.find((x) => x.dir === dir && x.kind === kind);
+  if (existing) { if (map && Object.keys(map).length) existing.map = map; return }
+  const entry = { dir, kind };
+  if (map && Object.keys(map).length) entry.map = map;
+  list.push(entry);
+};
+for (const e of entries) {
+  if (baseOf(e.path) === 'package.json' && e.pkgDoc && e.pkgDoc.name) addPackage(e.pkgDoc.name, e.dir, 'npm', e.pkgDoc.map);
+}
+for (const [dir, info] of cargoMeta) addPackage(info.name, dir, 'cargo');
+for (const [dir, info] of goMeta) addPackage(info.name, dir, 'go');
+const packages = Object.create(null);
+for (const name of Object.keys(packageMap).sort()) {
+  packages[name] = packageMap[name].slice().sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : a.kind < b.kind ? -1 : 1));
+}
+
 const pkgMeta = new Map();
 for (const e of entries) if (e.pkgDoc) pkgMeta.set(e.dir, e.pkgDoc);
 const fileModule = new Map(entries.map((e) => [e.path, e.module]));
@@ -522,27 +659,32 @@ const progressRendered = await buildProgress({
   ledgerRows: ledgerUpdate.rows,
 });
 
-// files.jsonl
+// files.jsonl：只留「文件级」信息。声明/导出移入 symbols.jsonl（检索时合并），
+// 文档类文件只留骨架（path/lang/bytes/lines）——文档里的标题/键仍在 symbols.jsonl 里参与检索。
 const fileLines = entries.map((e) => {
   const row = {
     path: e.path, pkg: e.pkg, module: e.module, dir: e.dir, lang: e.lang, bytes: e.bytes, lines: e.lines,
-    doc: e.doc, exports: e.exports, imports: e.imports, decls: e.decls, testTitles: e.testTitles,
     isTest: e.isTest, isDoc: e.isDoc,
   };
+  if (!e.isDoc) {
+    row.doc = e.doc
+    row.imports = e.imports
+    row.testTitles = e.testTitles
+    if (Array.isArray(e.calls) && e.calls.length) row.calls = e.calls
+  }
   if (e.lang_tier) row.lang_tier = e.lang_tier;
+  if (e.gen) row.gen = true;
   return JSON.stringify(row);
 });
 const filesJsonl = fileLines.join('\n') + '\n';
 const filesJsonlDigest = crypto.createHash('sha256').update(filesJsonl, 'utf8').digest('hex').slice(0, 16);
 const filesJsonlBytes = Buffer.byteLength(filesJsonl, 'utf8');
 
-// symbols.jsonl: only tier-A declarations (text tiers keep their headings/keys out of the symbol table)
+// symbols.jsonl：所有声明（含文本层的 heading/key/section 与 tier-b suspected）。
+// 它是检索的符号表来源；文件级信息在 files.jsonl，两者按 path 合并。
 const symLines = [];
-const NON_SYMBOL_KINDS = new Set(['heading', 'script', 'key', 'section', 'suspected']);
 for (const e of entries) {
-  if (tierOfLang(e.lang) !== 'a') continue;
   for (const d of e.decls) {
-    if (NON_SYMBOL_KINDS.has(d.kind)) continue;
     symLines.push(JSON.stringify({ name: d.name, kind: d.kind, path: e.path, line: d.line, end: d.end, module: e.module, exported: d.exported }));
   }
 }
@@ -575,9 +717,10 @@ const filesJsonlTokens = Math.round(filesJsonlBytes / 3.5);
 const skeletonBytes = entries.reduce((acc, e) => {
   const row = { path: e.path, pkg: e.pkg, module: e.module, dir: e.dir, lang: e.lang, bytes: e.bytes, lines: e.lines, doc: null, exports: [], imports: [], decls: [], testTitles: [], isTest: e.isTest, isDoc: e.isDoc };
   if (e.lang_tier) row.lang_tier = e.lang_tier;
+  if (e.gen) row.gen = true;
   return acc + Buffer.byteLength(JSON.stringify(row), 'utf8') + 1;
 }, 0);
-const capBytes = Math.round(repoStats.suffixBytes * 0.03);
+
 
 const meta = {
   builder: 'dsh-Locira/src/engine/build.js ' + BUILD_INDEX_VERSION,
@@ -590,6 +733,9 @@ const meta = {
   progressDigest: progressRendered.digest,
   invariants: { file: '../invariants.json', exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },
   fileCount: entries.length,
+  packageCount: Object.keys(packages).length,
+  packages,
+  generatedFileCount: entries.filter((e) => e.gen).length,
   symbolCount: symLines.length,
   moduleCount: modules.length,
   indexBytes: 0,
@@ -626,19 +772,23 @@ const meta = {
   artifacts: { 'files.jsonl': filesJsonlBytes, 'symbols.jsonl': symbolsBytes, 'modules.json': modulesBytes, 'meta.json': 0 },
   caps: { docChars: DOC_MAX, declsPerFile: DECL_CAP, declCapMode: DECL_CAP_MODE, declCapRule: DECL_CAP_MODE === 'flat' ? 'flat DECL_CAP' : 'min(DECL_CAP, max(30, ceil(lines/8)))', importsPerFile: IMPORT_CAP, testTitlesPerFile: TITLE_CAP, headingsPerFile: HEADING_CAP },
   budget: {
-    rule: 'estIndexTokens(files.jsonl) <= 3% of repo source tokens (bytes/3.5)',
-    capPct: 3,
-    capBytes,
-    capTokens: Math.round(capBytes / 3.5),
+    // 可执行口径：files.jsonl 的每文件成本（内容字段）与骨架成本（清空内容后的行结构）。
+    // 只保留每文件/骨架口径；比例型 3% 已从产物中删除（见 v0.38 变更）。
+    rule: 'files.jsonl <= 1.5KB/file and schema floor <= 400B/file',
     filesJsonlBytes,
     filesJsonlTokens,
+    fileCount: entries.length,
+    filesJsonlPerFileBytes: Math.round(filesJsonlBytes / Math.max(1, entries.length)),
+    schemaFloorBytes: skeletonBytes,
+    schemaFloorPerFileBytes: Math.round(skeletonBytes / Math.max(1, entries.length)),
+    targets: { filesJsonlPerFileBytes: 1536, schemaFloorPerFileBytes: 400 },
+    meetsTargets: {
+      filesJsonlPerFile: filesJsonlBytes <= 1536 * entries.length,
+      schemaFloorPerFile: skeletonBytes <= 400 * entries.length,
+    },
+    schemaFloorNote: 'same rows with every content field emptied (doc null, arrays empty): the row-schema overhead alone',
     repoSourceBytes: repoStats.suffixBytes,
     repoSourceTokens: Math.round(repoSourceTokens),
-    filesJsonlPctOfRepoSourceTokens: Math.round((filesJsonlBytes / repoStats.suffixBytes) * 10000) / 100,
-    exceedsCap: filesJsonlBytes > capBytes,
-    schemaFloorBytes: skeletonBytes,
-    schemaFloorNote: 'same rows with every content field emptied (doc null, arrays empty): the row-schema overhead alone; compare with capBytes',
-    note: 'when exceedsCap is true and schemaFloorBytes is already near/above capBytes, the cap is a schema + coverage property, not a granularity problem',
   },
   parseErrors: stats.parseErrors,
 };
@@ -658,7 +808,7 @@ await fsp.mkdir(path.join(OUT_DIR, 'local'), { recursive: true });
 // 账本：append-only，记录每次变更（供 show --history / compact）
 await saveLedger(OUT_DIR, ledgerUpdate.rows);
 await fsp.writeFile(path.join(OUT_DIR, 'files.jsonl'), filesJsonl);
-if (emitSymbols) await fsp.writeFile(path.join(OUT_DIR, 'symbols.jsonl'), symbolsJsonl);
+await fsp.writeFile(path.join(OUT_DIR, 'symbols.jsonl'), symbolsJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'modules.json'), modulesJson);
 await fsp.writeFile(path.join(OUT_DIR, 'meta.json'), serializeMeta(meta));
 await fsp.writeFile(path.join(OUT_DIR, 'context.md'), ctxRendered.text);
@@ -681,7 +831,7 @@ if (writeSkill) {
 }
 // 本机增量状态（不提交；克隆后首次 refresh 走全量）
 const manifest = {
-  schemaVersion: 1,
+  schemaVersion: CACHE_SCHEMA_VERSION,
   files: Object.fromEntries(
     files
       .slice()
@@ -690,6 +840,13 @@ const manifest = {
   ),
 };
 await fsp.writeFile(path.join(OUT_DIR, 'local', 'manifest.json'), JSON.stringify(manifest) + '\n');
+// 完整解析结果缓存（本机、不提交）：增量刷新直接复用，files.jsonl 只保留文件级投影。
+const entriesCache = entries
+  .slice()
+  .sort((a, b2) => (a.path < b2.path ? -1 : a.path > b2.path ? 1 : 0))
+  .map((e) => JSON.stringify(e))
+  .join('\n');
+await fsp.writeFile(path.join(OUT_DIR, 'local', 'entries.jsonl'), entriesCache + '\n');
 
 const summary = {
     ok: true,

@@ -1,6 +1,10 @@
-# 已知边界（v0.36.0）
+# 已知边界（v0.39.0）
 
-> 激活层（v0.36.0）：L2 chip 需重启 DSH 生效；会话首步前显示「检测中」；「一键初始化」通过 Agent 回合执行（会消耗一次模型调用），不是纯宿主 RPC；拿不到 sessions 服务时退化为复制命令（B5）。
+> 依赖图（v0.39.0）：包名/exports 解析 + 扩展回退 + 边置信度（EXTRACTED/INFERRED/AMBIGUOUS）+ 调用边（`impact --calls`）。内部 import 覆盖率：DSH **99.1%**、本工作区 **98.9%**、multiver 100%（改前 41.5%/42.0%）。仍不覆盖：类型感知调用、框架接线、运行时 observed 边、跨仓 `same_type_as`——详见 `docs/GRAPH-PARITY.md`。
+>
+> 索引格式（v0.38.0）：`files.jsonl` 不再内联声明，声明只在 `symbols.jsonl`（全部 14 万条，检索时按 path 合并）；文档类文件只留骨架。本仓实测 files 每文件 **623B**（目标 ≤1.5KB）、骨架 **393B**（目标 ≤400B），files+modules+meta 占源码 **8.2%**（改前 17.5%）。**面板只展示每文件成本与骨架成本，不再有任何比例型告警**；旧索引仍可读（缺 `symbols.jsonl` 时退回内联声明），跑一次 `/locira 刷新` 升级。
+>
+> 激活层（v0.37.0）：L2 chip 需重启 DSH 生效；面板只回答三问（能不能用 / 值不值得信 / 本会话帮上我了吗），静态指标收进「详情」；「初始化 / 立即刷新」直接走宿主命令 `session.command()`（**零模型调用**），旧宿主才降级为 prompt / 复制命令；会话中批准规则、或在终端刷新索引后，**当前会话立刻生效**（`ensureIndex` 按 mtime 失效，不依赖重启或注入模式）；`LOCIRA_DISABLED=1` 是真开关；面板的「本会话」计数由会话日志折叠（不依赖进程内存），重启/恢复后仍准确；插件注入的引导走 `source.kind='locira'`，在聊天里是一行可展开的「上下文注入」，不是用户气泡。
 
 > 这份文档存在的目的：不让"测试全绿"被误读成"什么都能做"。
 > 每条都写清「边界是什么、为什么、怎么解除」。
@@ -31,9 +35,14 @@
 |---|---|---|
 | C1 | 增量刷新依赖本机 manifest | `.locira/local/manifest.json` 不提交；克隆后首次 `refresh` 自动全量 |
 | C2 | 折叠不改有效状态 | `locira compact` 只动账本与 archive；`.locira/files.jsonl` / `context.md` / `progress.md` 的 digest 必须不变（有断言）。`show --history` 会跨归档展开（rev 1–3 来自 archive，rev 4 来自 ledger） |
-| C3 | 索引体积与入库 | 18,866 文件全量 32MB；files+modules+meta = **15.1% of source tokens**（大仓实测）；小仓库因 per-file 固定开销比例更高（本仓 91 文件实测 **24.5%**，工具自身预算规则是 3%，故 `meta.budget.exceedsCap = true`）。**默认策略：索引是本机产物**（`locira init` 即重建），`.locira/` 默认不入库；原因是 `meta.json` 含本机绝对路径 `repoRoot`、`commit` 为构建时 HEAD、`ledger` 为本机追加状态——要入库需先做可移植化（见 HANDOFF 决策 #7 / §4.5） |
+| C3 | 索引体积与入库 | **可执行口径**：`files.jsonl ≤1.5KB/文件`、骨架 `≤400B/文件`（v0.38 起；本仓 21,085 文件实测 **623B / 393B**）。**默认策略：索引是本机产物**（`locira init` 即重建），`.locira/` 默认不入库；`symbols.jsonl` 是本机派生（30MB 级，不提交），`local/entries.jsonl` 是本机增量缓存 |
 | C4 | eject 有备份 | `--yes` 才执行；先复制到 `.locira-backup-<时间>` 再删除；删除后索引可由 `init` 重建，但 **F/S 语义层不可自动重建**（需模型重写） |
-| C5 | 插件不写宿主配置 | 卸载即净；禁用（`LOCIRA_DISABLED=1`）零注入、零工具 |
+| C5 | 插件不写宿主配置 | 卸载即净；禁用（`LOCIRA_DISABLED=1`，v0.37.0 起真实生效）零注入、零工具 |
+| C7 | 自动刷新仍是预留 | `autoRefresh` 配置项存在，但**当前不会自动写盘**（默认 `manual`）；索引保鲜靠面板「立即刷新」/ `/locira 刷新` / 终端 `locira refresh`。自动写盘需要后台 job + 显式授权，未实现 |
+| C11 | 依赖图能力边界 | 只覆盖源码可静态解析的 import（相对/包名/exports）；调用边是词法级（唯一符号名，无类型）；不覆盖框架接线、动态反射、运行时边、跨仓同类型；语言覆盖 ~23 描述符。详见 `docs/GRAPH-PARITY.md` |
+| C10 | 规则守护是 opt-in | 默认 `guard.enabled=false`（规则文件保留但不拦）。开启后只拦 `approved+E`；草稿永不拦。开关在面板按钮或 `/locira 开启规则｜硬拦规则｜关闭规则`（写仓库 `locira/config.json`，进 Git 团队共享）。草稿不会主动弹窗，Agent 只能提议，批准必须由人发 `/locira 批准 <id>`。派生护栏（生成物/索引产物）只提醒、不拦，也不需要批准 |
+| C9 | 启动瞬间可能「尚未同步」 | 客户端投影基线由 Host 在打开会话时一次性给出；若插件注册晚一步，基线里没有 `locira` 键，要等下一次提交事件才会有推送。面板此时显示「尚未同步」并给「同步」按钮（`/locira 状态`，零模型调用）。恢复的旧会话已用 `cwd` 现场探测兜底，但这条注册竞态仍需一次事件才能自愈 |
+| C8 | 刷新是同步写入 | `/locira 刷新` 在命令处理器里 await 增量构建（大仓可 20–30s），期间面板显示「刷新中…」；不并行、不后台化，避免与编辑竞争写 `.locira/` |
 
 ## C6 多会话/多仓库
 
@@ -46,4 +55,4 @@
 ## D. 一致性说明
 
 - 本文与 `DESIGN-v3.md` §11.2 的实现状态表、`ROADMAP.md`、`M0-STATUS.md` 应保持一致；改代码时同步更新。
-- 测试数字：**115** 项（`node --test`，含 3 项文档漂移守卫 `test/docs-sync.test.js` 与 3 项会话统计守卫 `test/alpha-log.test.js`）；CLI 19 个子命令。
+- 测试：`node --test` 全绿（数量以运行输出为准，不再手写）；含文档漂移守卫 `test/docs-sync.test.js`、能力清单守卫 `test/capabilities.test.js` 与会话统计守卫 `test/alpha-log.test.js`；CLI 19 个子命令。

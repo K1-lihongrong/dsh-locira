@@ -8,7 +8,7 @@ import { DEFAULTS } from './config.js'
 export const Config = z.object({
   enabled: z.boolean().default(DEFAULTS.enabled).description('启用 Locira（关闭后不注入、不注册工具）'),
   assist: z.string().default(DEFAULTS.assist).description('注入模式：tool 静默工具型 / inline-b1 每对话一次 / inline-b2 工作集变化时'),
-  autoRefresh: z.string().default(DEFAULTS.autoRefresh).description('自动刷新：on-post-write / off / manual'),
+  autoRefresh: z.string().default(DEFAULTS.autoRefresh).description('自动刷新：预留（当前不自动写盘）；刷新请用面板或 /locira 刷新'),
   inject: z.object({
     nudgeOncePerSession: z.boolean().default(DEFAULTS.inject.nudgeOncePerSession).description('每会话一次引导'),
     stepBudgetTokens: z.number().default(DEFAULTS.inject.stepBudgetTokens).description('每步注入预算（token）'),

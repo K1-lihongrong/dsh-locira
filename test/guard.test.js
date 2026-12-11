@@ -79,6 +79,21 @@ test('runtime deny mode throws before edit', async () => {
   assert.equal(await handler(target(), editExec('const y = 1'), allow), undefined)
 })
 
+test('runtime deny mode also guards a new file created by write', async () => {
+  seed()
+  const { ctx, listeners } = makeCtx()
+  runtime.apply(ctx, { indexDir: IDX, assist: 'tool', guard: { enabled: true, mode: 'deny' } })
+  const handler = listeners['fs/edit-intent'][0]
+  const target = { displayPath: path.join(ROOT, 'src/auth/brand-new.js') }
+  const write = { name: 'write', args: { file_path: 'src/auth/brand-new.js', content: "import { charge } from '../pay/client.js'\n" } }
+  await assert.rejects(() => handler(target, write, allow), /违反约束/)
+  // 覆盖已有文件时不判（无法区分增删，避免把原有 import 误报成新增）
+  fs.mkdirSync(path.join(ROOT, 'src/auth'), { recursive: true })
+  fs.writeFileSync(path.join(ROOT, 'src/auth/session.js'), 'export const s = 1\n')
+  const overwrite = { name: 'write', args: { file_path: 'src/auth/session.js', content: "import { charge } from '../pay/client.js'\n" } }
+  assert.equal(await handler({ displayPath: path.join(ROOT, 'src/auth/session.js') }, overwrite, allow), undefined)
+})
+
 test('runtime warn mode allows edit but appends one reminder', async () => {
   seed()
   const { ctx, listeners } = makeCtx()

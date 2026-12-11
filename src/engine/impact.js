@@ -3,13 +3,18 @@
  * 纯函数、确定性输出；不调用模型。
  */
 import path from 'node:path'
-import { resolveImport } from './invariants.js'
+import { descriptorFor, resolveEdge, matchPackageSpec, isNonCodeSpec } from './importpath.js'
 
-/** 建正向/反向依赖图（仅相对 import；裸包名跳过并计数）。 */
-export function buildDependencyGraph(files, descriptors = null) {
+/**
+ * 建正向/反向依赖图（相对 import + 包名解析；外部包跳过）。
+ * 边带置信度统计：EXTRACTED / INFERRED / AMBIGUOUS（多候选不连边）。
+ */
+export function buildDependencyGraph(files, descriptors = null, packages = null, options = {}) {
   const fileSet = new Set(files.map((f) => f.path))
   const forward = new Map()
   const reverse = new Map()
+  const stats = { extracted: 0, inferred: 0, ambiguous: 0, internalUnresolved: 0, external: 0, calls: 0, callEdges: 0, callAmbiguous: 0, callUnresolved: 0 }
+  const includeCalls = options.includeCalls === true
   let edges = 0
   let unresolved = 0
   const add = (map, from, to) => {
@@ -18,15 +23,49 @@ export function buildDependencyGraph(files, descriptors = null) {
     s.add(to)
   }
   for (const f of files) {
+    const desc = descriptorFor(f.path, descriptors)
     for (const spec of f.imports || []) {
-      const target = resolveImport(f.path, spec, fileSet, descriptors)
-      if (!target) { unresolved++; continue }
-      add(forward, f.path, target)
-      add(reverse, target, f.path)
+      const edge = resolveEdge(f.path, spec, desc, fileSet, { packages })
+      const internal = !isNonCodeSpec(spec) && (String(spec).startsWith('.') || Boolean(matchPackageSpec(spec, packages)))
+      if (!edge) {
+        if (internal) { stats.internalUnresolved++; unresolved++ } else stats.external++
+        continue
+      }
+      if (edge.confidence === 'AMBIGUOUS') { stats.ambiguous++; continue }
+      add(forward, f.path, edge.target)
+      add(reverse, edge.target, f.path)
       edges++
+      if (edge.confidence === 'EXTRACTED') stats.extracted++
+      else stats.inferred++
     }
   }
-  return { forward, reverse, fileSet, edges, unresolved }
+  // 调用边（可选）：标识符 → 唯一定义文件；多定义算 AMBIGUOUS 不连边（与 Graphify 保守规则一致）。
+  if (includeCalls) {
+    const defs = new Map()
+    for (const f of files) {
+      for (const d of f.decls || []) {
+        if (!d || !d.name) continue
+        const list = defs.get(d.name)
+        if (list) list.add(f.path)
+        else defs.set(d.name, new Set([f.path]))
+      }
+    }
+    for (const f of files) {
+      for (const name of f.calls || []) {
+        stats.calls++
+        const targets = defs.get(name)
+        if (!targets || targets.size === 0) { stats.callUnresolved++; continue }
+        if (targets.size > 1) { stats.callAmbiguous++; continue }
+        const target = [...targets][0]
+        if (target === f.path) continue
+        add(forward, f.path, target)
+        add(reverse, target, f.path)
+        edges++
+        stats.callEdges++
+      }
+    }
+  }
+  return { forward, reverse, fileSet, edges, unresolved, stats }
 }
 
 function tokens(s) {

@@ -503,6 +503,23 @@ export function extractTestTitles(text, desc, cap) {
   return out;
 }
 
+
+// ---------------------------------------------------------------- calls (v0.39 调用边)
+const CALL_KEYWORDS = new Set(('if for while switch catch return typeof instanceof new delete await async function def fn func class struct enum interface type import require include echo print super this self true false null undefined void int string float double char long short signed unsigned const let var static public private protected final abstract override throws throw try except finally with lambda yield assert sizeof main init setUp tearDown beforeEach afterEach describe it test expect').split(' '))
+// 语言无关的调用点提取：标识符 + '('（去掉关键字与常见声明位置）。与声明表做差后作为调用名。
+export function extractCallNames(text, cap = 80) {
+  const out = new Set()
+  const re = /\b([A-Za-z_$][A-Za-z0-9_$]{1,40})\s*\(/g
+  let m
+  while ((m = re.exec(text))) {
+    const name = m[1]
+    if (CALL_KEYWORDS.has(name)) continue
+    out.add(name)
+    if (out.size >= cap) break
+  }
+  return [...out].slice(0, cap)
+}
+
 // ---------------------------------------------------------------- declarations
 function exportListDecls(text, c) {
   const out = [];

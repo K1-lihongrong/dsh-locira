@@ -35,15 +35,16 @@ locira init                           # 建索引 + context.md/progress.md/READM
 Agent 侧（默认静默工具型）：
 
 - 需要定位："登录超时在哪实现的？" → 模型调 `locira_find`，拿到 3–5 条候选（文件:行 + 理由，约 1KB）；
-- 需要影响面："改 src/api 会波及什么？" → `locira_impact`；
-- 需要看模块约束 → `locira_show`。
+- 需要影响面 / 模块约束 / 索引校验：模型**没有**对应工具，请你在输入框发 `/locira 影响 <路径>`、`/locira 看 <路径>`、`/locira 检查`（或终端 CLI）；
+- 索引陈旧：面板点「立即刷新」，或发 `/locira 刷新`（增量、只写 `.locira/`、零模型调用）；模型也可调 `locira_refresh`。
 
 人侧（中文口令）：
 
 ```powershell
 locira config set assist inline-b1   # 可选：让 Agent 每 turn 首步看到模块概览
 locira find "登录超时"            # 或 /locira 找 登录超时
-locira impact src/api --depth 2
+locira refresh                    # 或 /locira 刷新（面板「立即刷新」同一路径）
+locira impact src/api --depth 2 --calls   # 含调用边（默认只算 import）
 locira show src/auth/session.js --history
 locira check --gate               # CI 用
 locira progress                   # 一页交接（约 300–600 token）

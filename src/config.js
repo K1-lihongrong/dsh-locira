@@ -6,7 +6,7 @@
 export const DEFAULTS = Object.freeze({
   enabled: true,
   assist: 'tool',
-  autoRefresh: 'on-post-write',
+  autoRefresh: 'manual',
   inject: Object.freeze({ nudgeOncePerSession: true, stepBudgetTokens: 900 }),
   guard: Object.freeze({ enabled: false, mode: 'warn' }),
   commit: Object.freeze({ symbols: false }),

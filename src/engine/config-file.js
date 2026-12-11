@@ -42,8 +42,9 @@ export async function setRepoConfig(root, patch) {
   if (patch.mode !== undefined) next.mode = patch.mode
   if (patch.indexDir !== undefined) next.indexDir = patch.indexDir
   if (patch.assist !== undefined) next.assist = patch.assist
-  if (patch.guardEnabled !== undefined) next.guard = { ...(current.guard || {}), enabled: patch.guardEnabled }
-  if (patch.guardMode !== undefined) next.guard = { ...(current.guard || {}), mode: patch.guardMode }
+  // 注意：第二次写 guard 要基于刚合并过的 next.guard，否则同时设置 enabled+mode 时会丢字段。
+  if (patch.guardEnabled !== undefined) next.guard = { ...(next.guard || current.guard || {}), enabled: patch.guardEnabled }
+  if (patch.guardMode !== undefined) next.guard = { ...(next.guard || current.guard || {}), mode: patch.guardMode }
   const ordered = {}
   for (const k of ['mode', 'indexDir', 'assist', 'guard']) if (next[k] !== undefined) ordered[k] = next[k]
   await fsp.mkdir(dir, { recursive: true })

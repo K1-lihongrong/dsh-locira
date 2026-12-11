@@ -37,7 +37,7 @@ test('enabled: registers exactly one static section, tools and command', () => {
   assert.equal(r.sections.length, 1)
   assert.equal(r.sections[0].name, 'locira')
   assert.equal(r.sections[0].text, C1_TEXT)
-  assert.deepEqual(r.tools.map((t) => t.name).sort(), ['locira_find', 'locira_init', 'locira_status'])
+  assert.deepEqual(r.tools.map((t) => t.name).sort(), ['locira_find', 'locira_init', 'locira_propose_rule', 'locira_refresh', 'locira_status'])
   assert.equal(r.commands.length, 1)
   assert.equal(r.commands[0].name, 'locira')
 })

@@ -84,6 +84,9 @@ repo2（dsh-multiver，Rust/JS）：成本 **7% of grep**（与 repo1 一致）�
 
 **决策**：只提交 `files.jsonl` + `modules.json` + `meta.json`；符号表加载时派生。构建 22.7s / 18,866 文件。
 
+**v0.39 依赖图**：包名/exports 解析与调用边见 `docs/GRAPH-PARITY.md`（DSH 内部 import 覆盖率 41.5%→99.1%，含置信度与保守消歧）。
+**v0.38 更新（B+C 瘦身）**：`files.jsonl` 不再内联声明、文档类只留骨架；声明集中在 `symbols.jsonl`（本机派生，检索时按 path 合并）。本仓（21,085 文件）实测：files 每文件 **1,340B → 623B**，files+modules+meta 占源码 **17.5% → 8.2%**。**预算口径换成每文件目标**（files ≤1.5KB/文件、骨架 ≤400B/文件）；比例型口径已从产物与面板移除——实验目录 12 个仓库的中位数是 files 占源码 20.8%（骨架 3.6%），这类比例对多文件仓库不可达，不适合当指标。
+
 ### 2.6 交接文档（pilot，未定论）
 
 单篇实测 **1,496 字符 / 约 920 token**，含 `unrecoverable` 决策理由与 4 条真实坑。三臂对照显示：污染交接**没有造成破坏**（模型会验真）、但可能**窄化注意力**（照待办做完就收）。**三臂互相越界读取，实验无效，仅作 pilot。**
@@ -94,15 +97,15 @@ repo2（dsh-multiver，Rust/JS）：成本 **7% of grep**（与 repo1 一致）�
 
 | 文件 | 角色 | 是否提交 |
 |---|---|---|
-| `locira.index.jsonl` | 唯一真相源：一行一条记录 | ✅ |
+| `.locira/files.jsonl` | 文件级投影：path/lang/bytes/lines/doc/imports/testTitles；**文档类只留骨架**（v0.38） | ✅ |
+| `.locira/symbols.jsonl` | 符号表：全部声明（14 万条级），检索时按 path 与 files 合并；本机派生 | ❌ 不提交 |
 | `.locira/invariants.json` | 结构化规则 + 状态机（§3.3） | ✅ |
 | `.locira/context.md` | V0/V1 渲染层（人/Agent 可读） | ✅ |
 | `.locira/modules.json` | 模块聚合（含 V0 一行） | ✅ |
-| `.locira/meta.json` | schema_version / descriptorVersion / source_commit / langTiers / index_generation | ✅ |
-| `.locira/symbols.jsonl` | **派生**（可由 files.jsonl 重建） | ❌ 不提交 |
-| `.locira/archive/` | 折叠归档（世代文件） | ✅（可配 local-only） |
-| `.locira/manifest.json` | path → {mtime, sha256} | ✅ |
-| `.locira/report.md` | 冲突/失效/越界报告 | ⭕ 需要时 |
+| `.locira/meta.json` | schema_version / descriptorVersion / source_commit / langTiers / budget（per-file 口径） | ✅ |
+| `.locira/ledger.jsonl` | 本机 append-only 变更账本 | ❌ 不提交 |
+| `.locira/local/entries.jsonl` | 本机增量缓存（完整解析结果） | ❌ 不提交 |
+| `.locira/progress.md` | 一页交接 | ✅ |
 | `.locira/README.locira.md` | 不装插件怎么读 | ✅ |
 
 ### 3.2 记录 schema（S 为中心，字段带来源与置信度）
@@ -131,6 +134,32 @@ repo2（dsh-multiver，Rust/JS）：成本 **7% of grep**（与 repo1 一致）�
 **硬上限**（AOCI 875 条校准值）：F≤160 / R≤360 且≤8 项 / A≤400 且≤6 项 / S 按重要度 600·200·50；单行 ≤1200 字符。
 
 ### 3.3 `invariants.json`：结构化规则 + **状态机与审批权**（P1-1）
+
+**v0.38 重构（Agent 视角）**：规则拆成两层，不再混为一谈——
+
+| 层 | 来源 | 谁批准 | 行为 |
+|---|---|---|---|
+| **派生护栏** | 索引/路径直接推导：生成物（`dist/generated/vendor` 或 `@generated` 头）、`.locira/` 产物 | 不需要 | 编辑后**提醒一次**（不拦），告诉 Agent「改源头 / 用 /locira 刷新」 |
+| **硬约束**（`invariants.json`） | Agent 可提议草稿（`locira_propose_rule`，带 evidence/origin），或人用 CLI 起草 | **只能由人**：输入框发 `/locira 批准 <id>`（verified_by 记 OS 用户名）或 `locira rules approve --by` | 草稿不拦；`approved + conf=E` 才在预检 warn/deny/block |
+
+- **守护是 opt-in、一键可开**：默认 `guard.enabled=false`（规则文件保留但不参与预检）；面板「启用规则守护」按钮或
+  `/locira 开启规则`（warn）/ `/locira 硬拦规则`（deny）/ `/locira 关闭规则` 写入仓库 `locira/config.json`（进 Git、可审计、团队共享），
+  零模型调用。仓库配置优先于宿主配置，改完即时生效（mtime + 清缓存）。
+- scaffold **不再预置示例草稿**（空列表比一条永远没人批准的示例更诚实）；
+- `locira_propose_rule` 只创建 draft，**没有** Agent 侧批准工具；提议必须发生在用户明确说「这个不许做」之后；
+- 派生护栏独立于规则配置：即使 `guard.enabled=false`，生成物提醒仍生效（它只是提醒）。
+
+**管辖范围（诚实版）**：
+
+| 维度 | 覆盖 | 不覆盖 |
+|---|---|---|
+| 规则种类 | `forbidden_dependency` / `layer_direction`（都是「import 依赖」求值器） | `required_interface` / `ownership` 仅 schema 合法，求值时跳过（计入 rulesSkipped） |
+| 被检查的编辑 | `edit` 的 `new_string` 新增文本；`write` **新建文件**的整份内容 | 覆盖式 `write`（无法区分增删，避免误报原有 import）、删除/移动/重命名、bash/sed/git apply/外部工具写入 |
+| 路径 | 仓库内、**索引内**的文件；规则的 `from` 按文件路径 glob 匹配 | 未索引的扩展名、`dist/node_modules` 等被扫描剪枝的目录（生成物护栏另管）、仓库外文件 |
+| import 解析 | 相对路径 + 描述符声明的规则（crate::/super:: 等），目标必须在索引里 | 动态 import、变量 require、别名/tsconfig paths、无扩展名且无法判定的导入——本仓约 **25.8%** 的依赖边可解析，其余 fail-open |
+| 时机 | 编辑前预检（deny 直接拒绝；warn 编辑后提醒；block 执行后标失败）+ `/locira 检查` 存量扫描（只看 approved/reviewing） | 运行时行为、命令执行、配置、数据库迁移、测试覆盖、命名/API 兼容；编辑器里的改动、他人的 PR |
+| 作用域 | 每个仓库一份 `.locira/invariants.json`，对该仓所有 DSH 会话/子代理生效；批准即时生效（mtime） | 跨仓共享规则、用户级全局规则、CI 拦截（CI 需自己跑 `locira check --gate`） |
+| glob | `**` 跨目录、`*` 单段、`?` 单字符；目录形态写 `src/pay/**` | 否定式、`{}`、正则、按模块 id 匹配 |
 
 ```json
 {"version":1,"rules":[{
@@ -481,7 +510,7 @@ export function apply(ctx: Context, config: Config) {
 | # | 交付物 | 形态 | 必需 |
 |---|---|---|---|
 | 1 | **DSH 插件包** `dsh-locira` | npm 包（`cordis.patch.yml` + host 端 `apply(ctx)`）；不常驻、不写宿主配置、卸载即净 | ✅ |
-| 2 | **仓库内产物（进 Git）** | `locira.index.jsonl`、`.locira/{invariants.json,context.md,modules.json,meta.json,manifest.json,README.locira.md,archive/}`、`locira_summary.md` | ✅ |
+| 2 | **仓库内产物** | `.locira/{files.jsonl,modules.json,meta.json,context.md,progress.md,invariants.json,decisions.md,README.locira.md}`（默认本机产物，不强制入库；`ledger.jsonl` 与 `local/manifest.json` 属本机状态） | ✅ |
 | 3 | **文件式 Skill** | 仓库内 `.dsh/skills/locira/SKILL.md`（项目级，rank 100，不装插件也可用；可复制到 `~/.dsh/skills/` 变全局） | ✅ |
 | 4 | **CLI（同包 bin）** | `locira init/refresh/check/find/impact/compact/status/eject`，供 CI / headless / 不装插件的人 | ✅ |
 
@@ -577,27 +606,61 @@ export function apply(ctx: Context, config: Config) {
 |---|---|---|---|
 | L0 修正 | Agent | C1 中性化；`/locira 初始化`；工具在未初始化时返回可操作提示 | ✅ 已实现 |
 | L1 引导 | Agent→人 | 未初始化仓库首次 pre-step 注入一次性 nudge（约 40 token），引导 Agent 用 `ask_user_question` 询问是否初始化 | ✅ 已实现 |
-| L2 可见 | 人 | 客户端插件：composer 底部状态行右侧一格 `locira · 未启用/已索引`；点击展开面板，「一键初始化」→ 客户端经 `sessions.binding(id).session.prompt()` 发确定性指令 → Agent 调宿主工具 `locira_init`；发不出消息时退化为复制命令 | ✅ |
+| L2 可见 | 人 | 客户端插件：composer 状态行右侧一格 `locira · 12 文件`（与原生「会话统计 / token 用量」同款药丸，索引落后时加黄点）；点击展开**锚定弹出面板**，只回答三问（能不能用 / 值不值得信 / 本会话帮上我了吗），静态指标收进「详情」。动作走 `sessions.binding(id).session.command()` 直接执行 `/locira 初始化`、`/locira 刷新`（**零模型调用**）；旧宿主降级为 prompt / 复制命令 | ✅ |
 | L3 价值 | 人 | 本会话调用次数/命中/估算节省，并进 L2 面板，不做独立命令 | 🚧 计划 |
 
 ### 16.2 关键实现（L0/L1）
 
 - `src/runtime/init.js`：`initializeRepo`（幂等：scaffold 不覆盖已有、buildIndex 重建索引）、`UNINIT_HINT`、`NUDGE_TEXT`、`isUninitializedError`；
 - `ensureIndex` 把 ENOENT 归一为「未初始化」，命令/工具据此给出可操作提示；
-- pre-step 监听：`loaded.error === 未初始化` 且该 root 未提示过 → append 一条 nudge；不写仓库；
+- pre-step 监听：`loaded.error === 未初始化` 且该 root 未提示过 → append 一条 nudge；不写仓库；nudge 的 `source` 是 `{ kind: 'locira', form: 'notice', summary }`（**不是 `'user'`**），聊天据此把它渲染成一行折叠的「上下文注入 · locira」而不是用户气泡；
 - `/locira 初始化`：scaffold + buildIndex，完成后清缓存，返回文件/模块/耗时与下一步。
 
 ### 16.3 L2 设计约束（客户端半片）
 
-DSH 客户端插件可注册槽位（先例：`dsh-status-turbo`）：
+DSH 客户端插件可注册槽位；**风格基线是原生统计格**（ui-chat `StatsPills` / ui-conversation `ContextMeter` / `stat-dialog.module.css`），不另起一套：
 
-- 摘要格：`conversation.composer.dock`（list/session），原生 stats 占 `order:0`，本插件用 `order:1` 并排，不额外占行；
-- 展开面板：`conversation.input.dock`（composer 上方通栏），收起时返回 null；
-- 数据：host 半片提供 session projection（`v/已索引/模块数/耗时`）；client 半片用 `props.useProjection()` 读取；
-- 文案：`locira · 未启用` / `locira · 已索引 0.3s`；点击展开：初始化按钮、刷新、本会话统计；
-- 打包：`package.json` 增加 `dsh.client`（platform web），导出 `./client`，宿主侧保持现有 cordis.patch；
-- **已实现**：`src/client.js` 注册两个槽位条目；host 侧 `src/runtime/create.js` 注册 `locira` 投影（wire: known/root/indexed/files）。一键初始化通道：`ctx.get('sessions').binding(sessionId).session.prompt([...], 'queue')`（官方 client 契约 `ISessions/SessionFace`），发送「调用 locira_init」的确定性指令；宿主新增工具 `locira_init`（scaffold+buildIndex）。拿不到 sessions 服务时按钮退化为复制 `/locira 初始化`。
-- 已知限制：装/升级插件后需重启 DSH 才出现 chip；会话第一步之前显示「检测中」。
+- 摘要格：`conversation.composer.dock`（list/session）。原生 stats 占 `order:0/1`，本插件用 `order:10` 排在其后，仍在同一行、不额外占行。样式照抄原生药丸：`font-size: calc(var(--dsh-content-font-size-secondary,13px) - 1px)`、`line-height: calc(20px + var(--dsh-content-font-delta-secondary,0px))`、`padding: 1px 8px`、`--dsw-radius-sm`、`--dsw-alias-label-tertiary`、悬停/展开用 `--dsw-alias-interactive-bg-hover`、14px `IconFlatListOutlineRegular`（缺图标降级为纯文字）。
+- 展开面板：**锚定在 chip 上方的菜单面板**，portal 到 `document.body`（composer 卡片会裁剪 fixed 子元素），表面与 `stat-dialog` 一致（`--dsw-specific-menu` + `--dsw-menu-backdrop-filter` + `elevation-prominent` + `radius-lg`），CSS 锚点定位 + `@position-try` 回退；Esc 与外部点击关闭。不再占用 `conversation.input.dock` 通栏。
+- 数据：host 半片提供 session projection `locira`，wire 值形如
+  `{ known, enabled, root, indexed, files, builtAt, mode, stats, session }`；
+  `stats` 是「详情」用的静态指标（模块/符号/体积/token/预算/语言/规则/描述符版本），`session` 是本会话计数
+  （`finds/tokens/guards/edits/refreshedAt`）。**计数不是进程内存**：投影 `apply` 折叠会话事件
+  （`tool/call`/`tool/ptc-dispatch` 里的 `locira_find`、`tool/result` 的返回文本、`user/message` 中
+  `source.kind='locira'` 的注入、`command/run` 的刷新），因此重启 DSH、恢复旧会话后仍算得对。
+  恢复的旧会话不会重新发 `session/created`：投影状态里带 `cwd`，`wire.view` 首次求值时同步探测一次并缓存。
+  client 半片用 `props.useProjection('locira')` 读取。
+  写入口：`session/created` 同步 `probeIndexSync`（首帧）、`agent/pre-step`、工具执行、`edit-intent`、init/refresh。
+  投影 `apply` 每个提交事件推进 `rev` 让 `wire.view` 重新求值；值不变时返回同一冻结引用，registry 的 `Object.is` 抑制推送。
+- 变更即时生效：`ensureIndex` 为每个索引目录记 `invariants.json`/`meta.json` 的 mtime，变了就丢弃缓存重载；
+  `detectChange` 发现 digest 变化时也清缓存。**批准规则 / 终端 refresh 后，当前会话下一步即生效**，不依赖重启或注入模式。
+- 刷新通道：面板与命令都走 `session.command('/locira 刷新')` → 宿主 `refreshRepo`（`buildIndex({incremental:true, writeSkill:false})`）
+  → 清缓存 → 按磁盘快照发布视图。零模型调用；结果以命令节点出现在会话流里。`/locira 初始化` 同样改为命令通道。
+- 面板动作只有 5 种状态下的 2 个动作：未初始化 → 「初始化」；索引落后（`session.edits>0`）→ 「立即刷新」；
+  正常 / 禁用 / 只读 → 不给写动作（只读给出原因）。**「尚未同步」多给一个「同步」**：启动时客户端可能先拿到旧基线
+  （插件晚一步注册），跑一次只读命令 `/locira 状态` 会提交会话事件，投影随之把数据推过来。所有写路径都受仓库
+  `locira/config.json` 的 `mode: read-only` 约束。
+- 「详情」里的两个成本指标有固定口径（悬浮可见）：
+  **清单** = `files.jsonl` 每文件字节 + 骨架字节（清空内容后的行结构），目标 ≤1.5KB/文件、≤400B/文件；
+  它衡量索引产物的内容成本，不代表对话成本——单次检索仍只注入约 1KB。
+  **规则** = `invariants.json` 的条数与状态；草稿只是建议，只有 `approved` 且 `conf=E` 才会在编辑前硬拦。
+  批准路径在输入框（`/locira 规则` 查看、`/locira 批准 <id>` 由人批准），Agent 只能提议草稿。
+  **生成物** = 索引/路径识别出的构建产物；编辑它们只会收到一次提醒（不拦），提醒改源头。
+- 语义固定：「检索」只指模型主动调用 `locira_find`（一次调用计一次；`locira_status/init/refresh` 不算检索）；
+  「注入 token」是模型实际读到的字节（引导/提醒/检索结果，按 UTF-8 字节 ÷3.5 估算），两者分开显示，
+  所以「还没检索过 · 注入 148 token」是诚实状态，而不是「什么都没发生」。
+- 弹出面板在布局变化时收起：监听 `resize`/`orientationchange`，并在打开期间每 150ms 比对锚点位置；
+  窗口缩放、会话宽度调整、输入框长高都会让它先折叠——覆盖层不能压住相邻的 composer 控件。
+- 会话标识：投影 `init` 必须读 `SessionHeader.id`（**不是** `sessionId`；v0.36.0 读错字段，状态恒为 `{ sessionId: '' }`，chip 永远「检测中」）。
+- chip 宽度分配：读数用紧凑写法（`21.1k 文件`，精确值在 tooltip 与面板标题），图标与 `locira` 永不收缩，
+  读数可截断（`min-width:0` + `text-overflow:ellipsis`），pill 自身 `overflow:hidden`——窗口变窄时宁可少显示数字，
+  也不能把读数画到相邻的「上下文 / token 用量」统计格上。
+- 文案：chip 四态（已索引/未初始化/已禁用/未上报）+ 落后黄点；面板「状态 / 本会话 / 条件提示」三行，
+  本会话无用量时写「本会话还没用上」（事实陈述）。投影注册在 `enabled` 早退**之前**，禁用态也能被如实报告；`wire.summary: false` 不进 Session 摘要。
+- 注入通道：插件产生的所有引导/摘要/提醒都用 `source.kind = 'locira'`（配 `form: 'notice'` + 一句 `summary`），因此聊天里是一行可展开的「上下文注入」，不是用户气泡——只有 `source.kind === 'user'` 才渲染成用户消息。
+- 打包：`package.json` 增加 `dsh.client`（platform web），导出 `./client`，宿主侧保持现有 cordis.patch。
+- 已知限制：装/升级插件后需重启 DSH 才出现 chip；`session/created` 拿不到 `cwd` 时首帧没有读数，要等第一次 pre-step；
+  自动刷新（`autoRefresh`）仍是预留，不自动写盘。
 
 ### 16.4 验收
 
@@ -605,6 +668,13 @@ DSH 客户端插件可注册槽位（先例：`dsh-status-turbo`）：
 |---|---|
 | 未初始化仓库 | C1 中性；nudge 恰好一次；不自动写 `.locira`；工具返回 `/locira 初始化` 提示 |
 | 初始化仓库 | 无 nudge；工具/命令行为不变 |
-| `/locira 初始化` | 建索引成功、随后状态/检索可用 |
+| `/locira 初始化` | 建索引成功、随后状态/检索可用（命令通道，零模型调用） |
+| 面板「立即刷新」 | 走 `session.command('/locira 刷新')`；增量刷新后 `builtAt` 更新、黄点消失、本会话 `edits` 归零 |
+| 规则/索引中途变化 | 写盘后当前会话下一次 `edit-intent` / `locira_find` 即读到新数据（mtime 失效，无需重启） |
+| 只读仓库 | `/locira 初始化｜刷新`、`locira_init`、`locira_refresh` 全部拒绝写盘 |
+| `LOCIRA_DISABLED=1` | 无 C1、无工具、投影 `enabled:false`；`/locira 状态｜帮助` 仍可用 |
+| 本会话计数 | 来自会话日志折叠：重启/恢复后同一会话仍报同样的「N 次定位 / 注入 X token」；只有注入没有定位时显示「还没定位 · 注入 X token」 |
+| 恢复的旧会话 | 不发 `session/created` 也能在首帧用 `init` 的 `cwd` 探测出「已索引 / 未初始化」，不再永久「本会话尚未上报」 |
+| 索引重建后的落后判定 | 以 `builtAt` 为界记编辑基线：刷新/终端重建后黄点消失，之后的编辑重新计数 |
 | 真宿主 e2e | `unmanaged` 场景：c1=1、system=1、uninitHints≥1、repo 无 `.locira` |
 

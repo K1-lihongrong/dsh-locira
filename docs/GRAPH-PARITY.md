@@ -1,0 +1,69 @@
+# 依赖图能力对照（v0.39.0）
+
+> 目标：把 Locira 的依赖图从「只解析相对 import」提升到与 Graphify 同类的能力边界（import/包名解析、调用边、置信度、跨包/跨仓映射），并给出可复现的基准数字。
+> 这不是「全面对齐 Graphify」：语言覆盖、类型感知的调用解析、框架接线仍差一档（见 §4）。
+
+## 1. 做了什么
+
+| 能力 | v0.38 之前 | v0.39.0 |
+|---|---|---|
+| 相对 import | ✅ 相对路径 + 扩展名/`index` 候选 | ✅ 增加 **ESM `.js→.ts/.tsx` 等扩展回退**（`INFERRED`） |
+| workspace 包名 | ❌ 裸包名一律算外部 | ✅ `package.json` / `Cargo.toml` / `go.mod` → 包名映射（`meta.packages`） |
+| 包入口/子路径 | ❌ | ✅ `exports`/`main` 映射（含 `*` 子路径），并把 `lib/**` 构建产物回推到 `src/**` 源码 |
+| 边置信度 | ❌ | ✅ `EXTRACTED` / `INFERRED` / `AMBIGUOUS`（多候选不连边，保守规则与 Graphify 一致） |
+| 非代码资源 | 计为未解析 | ✅ 图片/字体/样式/媒体不算内部边（不进分母） |
+| 调用边 | ❌ | ✅ 语言无关词法提取（标识符 + `(`）→ 唯一符号名解析（`INFERRED`）；多定义算 `AMBIGUOUS` |
+| 多仓同名包 | 无概念 | ✅ 同名包保留多目录；只在唯一目标时连边（多仓工作区安全） |
+| 统计口径 | edgesChecked / unresolved | ✅ `check` / `impact` 输出 EXTRACTED / INFERRED / AMBIGUOUS / 内部未解析 |
+
+## 2. 基准（同仓，改前 vs 改后）
+
+口径：**内部 import 边** = 相对 import + 命中 workspace 包名的 import（非代码资源与外部依赖不进分母）。
+复现：`node scripts/bench-graph.mjs --calls --index <索引目录>`（或用 `--build --repo <仓库>` 先重建）。
+
+| 仓库 | 文件 | 改前内部覆盖率 | 改后内部覆盖率 | AMBIGUOUS | 内部未解析 | 调用边 |
+|---|---:|---:|---:|---:|---:|---:|
+| deepseek-harness（dogfood） | 18,866 | 41.5% | **99.1%** | 22 | 262 | 48,515 |
+| dsh-multiver | 206 | 100% | **100%** | 0 | 0 | — |
+| 本工作区（含多仓副本） | 21,085 | 42.0% | **98.9%** | 22 | 345 | 40,651 |
+
+改后明细（本仓）：60,259 条 import 中内部候选 33,515、外部 26,744；解析 33,148（全部 EXTRACTED）、AMBIGUOUS 22、内部未解析 345。
+调用边（本仓）：255,306 个调用名 → 唯一解析 40,651 条；AMBIGUOUS 114,788（同名多定义）、未解析 99,867（外部库方法/未索引符号）。
+
+> 注：改前的 41.5%/42.0% 是旧解析器（无包名映射）的实测；改后数字来自 v0.39 索引。
+
+## 3. 怎么用
+
+- `locira check`：输出里带 `EXTRACTED / INFERRED / AMBIGUOUS / 内部未解析`；
+- `locira impact <路径> --calls`（DSH 里 `/locira 影响 <路径> --calls`）：把调用边也纳入影响面；
+- 预检守卫：用路径级解析（不要求目标已存在），`AMBIGUOUS` 不判（避免误拦）；
+- 规则统计：`/locira 检查` 与 `--json` 都带置信度分布。
+
+## 4. 与 Graphify 的差距（诚实版）
+
+Graphify（[依赖解析文档](https://docs.graphify.com/concepts/how-graphify-finds-dependencies)、[支持语言](https://docs.graphify.com/open-source/features/languages)）是图优先产品：
+
+| 维度 | Graphify | 本版 Locira |
+|---|---|---|
+| 解析 | tree-sitter AST + 专用提取器；~40 语言（托管 68 语法） | 正则/描述符提取 + 语言引用规则；~23 描述符 |
+| 调用边 | AST + 类型/接收者消歧（`obj.method()`） | 词法标识符 + 唯一符号名（无类型） |
+| 跨仓 | 跨仓 calls / `same_type_as` | 多仓同名包保留，唯一目标才连边；无 `same_type_as` |
+| 框架接线 | 部分（文档明说动态/框架有缺口） | 不支持 |
+| 置信度 | 4 种（EXTRACTED / INFERRED / AMBIGUOUS / observed） | 3 种（无运行时 observed） |
+| 增量 | 托管每次 push；CLI 重建 | 本机增量 + 缓存 schema 版本 |
+
+**结论**：在「源码静态可解析的依赖图」这一档，本版已接近 Graphify 的 import 覆盖与保守消歧；调用边是词法级近似，达不到其类型感知精度；框架/动态/运行时仍然缺。下一步优先级：类型感知调用解析（TS/Vue 优先）、tsconfig paths（实测本仓只有 2 次使用，低优先）。
+
+## 5. 复现与验收
+
+```powershell
+# 单仓（先重建再基准）
+node scripts/bench-graph.mjs --calls --index <仓库>\.locira --build --repo <仓库>
+# 只读已有索引
+node scripts/bench-graph.mjs --calls --index <仓库>\.locira
+# 规则/影响面
+node bin/locira.js check
+node bin/locira.js impact <路径> --calls
+```
+
+验收线：内部 import 覆盖率 ≥98%（v0.39 实测 98.9–100%）、AMBIGUOUS 不误判、调用边可开关。

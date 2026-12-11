@@ -7,7 +7,7 @@
  */
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { descriptorFor, resolveSpecFile } from './importpath.js'
+import { descriptorFor, resolveEdge, matchPackageSpec, isNonCodeSpec } from './importpath.js'
 
 export const RULE_STATUS = ['draft', 'reviewing', 'approved', 'superseded', 'obsolete']
 export const CONF_LEVELS = ['E', 'I', 'U']
@@ -150,19 +150,21 @@ export function matchesModuleGlob(glob, module) {
  * import 说明符 → 索引内确实存在的文件路径（解析不到返回 null）。
  * 语言知识全部来自描述符（同 C5 守卫共用 importpath.js），本文件不含任何语言名。
  */
-export function resolveImport(fromPath, spec, fileSet, descriptors) {
-  return resolveSpecFile(fromPath, spec, descriptorFor(fromPath, descriptors), fileSet)
+export function resolveImport(fromPath, spec, fileSet, descriptors, packages = null) {
+  const edge = resolveEdge(fromPath, spec, descriptorFor(fromPath, descriptors), fileSet, { packages })
+  return edge && edge.target ? edge.target : null
 }
 
 /**
  * 求依赖类规则。files 来自 files.jsonl（需含 path/module/imports）。
  * 返回 { violations, stats }；确定性：按 ruleId/path 排序。
  */
-export function evaluateDependencyRules({ files, rules, descriptors = null }) {
+export function evaluateDependencyRules({ files, rules, descriptors = null, packages = null }) {
   const fileSet = new Set(files.map((f) => f.path))
   const byPath = new Map(files.map((f) => [f.path, f]))
   const violations = []
-  const stats = { edgesChecked: 0, rulesEvaluated: 0, rulesSkipped: 0 }
+  // 边置信度统计（同 Graphify 口径：EXTRACTED / INFERRED / AMBIGUOUS / 内部未解析）
+  const stats = { edgesChecked: 0, rulesEvaluated: 0, rulesSkipped: 0, extracted: 0, inferred: 0, ambiguous: 0, internalUnresolved: 0 }
   const active = activeRules(rules)
   for (const rule of active) {
     if (rule.kind !== 'forbidden_dependency' && rule.kind !== 'layer_direction') { stats.rulesSkipped++; continue }
@@ -173,13 +175,23 @@ export function evaluateDependencyRules({ files, rules, descriptors = null }) {
       if (!matchesAny(rule.from, [file.path, file.module])) continue
       const resolved = []
       for (const spec of file.imports) {
-        const target = resolveImport(file.path, spec, fileSet, descriptors)
-        if (!target) continue
-        const tf = byPath.get(target)
-        if (!tf) continue
+        const edge = resolveEdge(file.path, spec, descriptorFor(file.path, descriptors), fileSet, { packages })
+        const internal = !isNonCodeSpec(spec) && (String(spec).startsWith('.') || Boolean(matchPackageSpec(spec, packages)))
+        if (!edge) {
+          if (internal) stats.internalUnresolved++
+          continue
+        }
+        if (edge.confidence === 'AMBIGUOUS') {
+          stats.ambiguous++
+          continue // 保守：多候选不判违规
+        }
         stats.edgesChecked++
-        const hit = matchesAny(rule.to, [target, tf.module])
-        if (hit) resolved.push({ target, module: tf.module })
+        if (edge.confidence === 'EXTRACTED') stats.extracted++
+        else stats.inferred++
+        const tf = byPath.get(edge.target)
+        if (!tf) continue
+        const hit = matchesAny(rule.to, [edge.target, tf.module])
+        if (hit) resolved.push({ target: edge.target, module: tf.module, confidence: edge.confidence })
       }
       for (const r of resolved) {
         violations.push({
@@ -190,6 +202,7 @@ export function evaluateDependencyRules({ files, rules, descriptors = null }) {
           from: file.path,
           to: r.target,
           toModule: r.module,
+          confidence: r.confidence,
           reason: rule.reason,
         })
       }
@@ -213,6 +226,10 @@ export function summarize({ violations, stats, rules }) {
     errorCount,
     enforceableViolationCount: enforceableCount,
     edgesChecked: stats?.edgesChecked ?? 0,
+    extracted: stats?.extracted ?? 0,
+    inferred: stats?.inferred ?? 0,
+    ambiguous: stats?.ambiguous ?? 0,
+    internalUnresolved: stats?.internalUnresolved ?? 0,
     rulesEvaluated: stats?.rulesEvaluated ?? 0,
     rulesSkipped: stats?.rulesSkipped ?? 0,
   }

@@ -25,7 +25,7 @@ export function listRules(rules) {
 }
 
 /** 新建规则：强制 draft（不能自批），做最小校验。 */
-export function createRule({ id, kind, from = [], to = [], conf = 'I', severity = 'warn', reason = '' } = {}) {
+export function createRule({ id, kind, from = [], to = [], conf = 'I', severity = 'warn', reason = '', evidence = '', origin = null } = {}) {
   const errors = []
   const rid = String(id || '').trim()
   if (!rid) errors.push('缺少 --id')
@@ -45,10 +45,11 @@ export function createRule({ id, kind, from = [], to = [], conf = 'I', severity 
     status: 'draft', // 只能由 rules approve --by <人> 变 approved
     verified_by: '',
     approved_at: '',
-    origin: null,
+    origin: origin || null,
     supersedes: [],
     exempt: [],
     reason: String(reason || ''),
+    evidence: String(evidence || ''),
   }
 }
 
@@ -92,16 +93,9 @@ export async function saveRulesFile(indexDir, rules, version = 1) {
 export function scaffoldFiles() {
   const invariants = {
     version: 1,
-    rules: [{
-      id: 'inv_example_draft',
-      kind: 'forbidden_dependency',
-      from: ['src/example/**'],
-      to: ['src/other/**'],
-      severity: 'warn',
-      conf: 'I',
-      status: 'draft',
-      reason: '示例：换成真实约束；draft 只能提示，approve 后才可硬拦',
-    }],
+    // 不预置示例规则：空列表比一条永远没人批准的示例更诚实。
+    // 需要规则时用「Agent 提议（只生成草稿）→ 人在输入框 /locira 批准 <id>」或 CLI。
+    rules: [],
   }
   const decisions = [
     '# 决策（不可重建的信息）',

@@ -7,8 +7,8 @@
 |---|---|---|---|---|
 | `enabled` | 启用 | 开关 | true | 关掉 = 零注入、零工具 |
 | `assist` | 注入模式 | 下拉 | `tool` | `tool` 静默工具型 / `inline-b1` 每 turn 一次 / `inline-b2` 工作集变化时 |
-| `autoRefresh` | 自动刷新 | 下拉 | `on-post-write` | `on-post-write`（2s 去抖）/ `off` / `manual` |
-| `inject.nudgeOncePerSession` | 每会话一次引导 | 开关 | true | 整个会话最多一条引导消息 |
+| `autoRefresh` | 自动刷新 | 下拉 | `manual` | **预留：当前不自动写盘**；刷新用面板「立即刷新」或 `/locira 刷新`（`on-post-write` / `off` / `manual` 保留给后续实现） |
+| `inject.nudgeOncePerSession` | 每会话一次引导 | 开关 | true | 整个会话最多一条引导；注入为可折叠的「上下文注入」行（不是用户气泡）；设为 false 则一条都不发 |
 | `inject.stepBudgetTokens` | 每步注入预算 | 数字 | 900 | 所有注入通道合计上限 |
 | `guard.enabled` | 拦截违规写入 | 开关 | false | 开启后只拦 `approved` 且 `E` 级规则 |
 | `guard.mode` | 拦截方式 | 下拉 | `warn` | `warn` / `block` / `deny` |
@@ -23,7 +23,7 @@
 {
   "enabled": true,
   "assist": "tool",
-  "autoRefresh": "on-post-write",
+  "autoRefresh": "manual",
   "inject": { "nudgeOncePerSession": true, "stepBudgetTokens": 900 },
   "guard": { "enabled": false, "mode": "warn" },
   "commit": { "symbols": false },
@@ -47,7 +47,15 @@
 | `mode` | 读写模式 | `write` / `read-only` | CLI 全部写命令遵守；**只读时仍允许把 mode 改回 write**（逃生口） |
 | `indexDir` | 索引目录 | 相对路径 | CLI 默认索引目录 |
 | `assist` | 注入模式 | `tool` / `inline-b1` / `inline-b2` | `locira sim --assist` 使用；插件目前只认宿主 Config |
-| `guard.enabled` / `guard.mode` | 守卫 | `true/false`、`warn/block/deny` | 记录团队约定；插件目前只认宿主 Config |
+| `guard.enabled` / `guard.mode` | 规则守护 | `true/false`、`warn/block/deny` | **插件优先读仓库配置**（其次宿主配置）；默认 false = 规则不参与预检 |
+
+### 规则守护开关（默认关，一键开启）
+
+规则守护是 opt-in：默认 `guard.enabled=false`，规则文件保留但不拦任何编辑。开启方式（都会写 `locira/config.json`，团队共享、可审计）：
+
+- 面板「详情」里的 **启用规则守护** 按钮（`/locira 开启规则`，零模型调用）；
+- 输入框命令：`/locira 开启规则`（warn）/ `/locira 硬拦规则`（deny）/ `/locira 关闭规则`；
+- 终端：`locira config set guard.enabled true`。
 
 ```powershell
 locira config                                  # 查看生效配置 + 取值来源

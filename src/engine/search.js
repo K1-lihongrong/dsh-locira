@@ -29,7 +29,11 @@ function bagTokens(list, weight, bag) {
   return bag
 }
 
-/** 从 files.jsonl + modules.json 构建内存索引。 */
+/**
+ * 从 files.jsonl + symbols.jsonl（+ modules.json）构建内存索引。
+ * 声明只在 symbols.jsonl 里（v0.38 起 files.jsonl 不再内联 decls）；旧索引缺少
+ * symbols.jsonl 时退回 files.jsonl 的内联字段，保证向后兼容。
+ */
 export async function loadIndex(indexDir) {
   const filesPath = path.join(indexDir, 'files.jsonl')
   const raw = await fsp.readFile(filesPath, 'utf8')
@@ -41,6 +45,29 @@ export async function loadIndex(indexDir) {
     try { o = JSON.parse(t) } catch { continue }
     if (!o || typeof o.path !== 'string') continue
     files.push(o)
+  }
+  const declsByPath = new Map()
+  try {
+    const rawSymbols = await fsp.readFile(path.join(indexDir, 'symbols.jsonl'), 'utf8')
+    for (const line of rawSymbols.split('\n')) {
+      const t = line.trim()
+      if (!t) continue
+      let o
+      try { o = JSON.parse(t) } catch { continue }
+      if (!o || typeof o.path !== 'string' || typeof o.name !== 'string') continue
+      const decl = { name: o.name, kind: o.kind, line: o.line, end: o.end, exported: o.exported === true }
+      const list = declsByPath.get(o.path)
+      if (list) list.push(decl)
+      else declsByPath.set(o.path, [decl])
+    }
+  } catch {
+    /* 旧索引：没有 symbols.jsonl，退回内联 decls */
+  }
+  for (const f of files) {
+    const derived = declsByPath.get(f.path)
+    const decls = derived || (Array.isArray(f.decls) ? f.decls : [])
+    f.decls = decls
+    f.exports = decls.filter((d) => d.exported).map((d) => ({ name: d.name, kind: d.kind, line: d.line, end: d.end }))
   }
   const bags = files.map((f) => {
     const bag = {}
@@ -54,7 +81,15 @@ export async function loadIndex(indexDir) {
   })
   const df = new Map()
   for (const bag of bags) for (const term of Object.keys(bag)) df.set(term, (df.get(term) || 0) + 1)
-  return { indexDir, files, bags, df, n: files.length }
+  // 包名映射（v0.39）：npm/Cargo/Go 的 name → 目录，用于依赖解析；旧索引没有则只用相对路径。
+  let packages = null
+  try {
+    const meta = JSON.parse(await fsp.readFile(path.join(indexDir, 'meta.json'), 'utf8'))
+    if (meta && meta.packages && typeof meta.packages === 'object') packages = meta.packages
+  } catch {
+    /* 旧索引：没有 packages 字段 */
+  }
+  return { indexDir, files, bags, df, n: files.length, packages }
 }
 
 function declRange(file, queryTerms) {
