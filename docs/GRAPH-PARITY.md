@@ -67,3 +67,41 @@ node bin/locira.js impact <路径> --calls
 ```
 
 验收线：内部 import 覆盖率 ≥98%（v0.39 实测 98.9–100%）、AMBIGUOUS 不误判、调用边可开关。
+
+## 6. v0.40 更新（调用精度 / 图缓存 / 别名 / 描述符）
+
+### 6.1 调用边精度（默认改成强连接）
+
+- 旧规则「全库唯一符号名」的调用边共 40,651 条，抽样审计显示弱连接大量误报；
+- 新规则：**默认只保留强连接**——调用方必须静态 import 了目标文件（`callMode: 'strong'`），弱连接跳过（本仓 28,710 条）；
+- 抽样（`node scripts/audit-calls.mjs --index <idx> --mode strong --sample 20`）：强连接 20/20 与目标定义吻合；弱连接 15 条中约 3 条可信（≈20%），因此默认排除；
+- `--calls-all` 保留旧行为，供研究/召回场景显式开启。
+
+### 6.2 类型感知调用
+
+新增接收者类型消歧：`obj.method()` 中 `obj` 的显式类型（注解 / `new T` / `as T` / 参数与字段注解）唯一、且目标文件声明了该方法时才连边（`callTyped`）。本仓 250 条、DSH 147、multiver 3——精度优先，不追求召回；返回类型推断（`const x = factory()`）仍是后续项。
+
+### 6.3 图缓存
+
+`buildIndex` 现在把 import + 调用边写入 `.locira/graph.json`（schema 2，含 `filesDigest`/`tsconfigDigest`）；`locira impact --calls` 与 `locira graph` 直接复用，digest 不匹配才重建。`locira graph --json` 给出节点/边/置信度/同类型统计。
+
+### 6.4 tsconfig 别名
+
+解析 `tsconfig.json`/`jsconfig.json`（JSONC）的 `baseUrl` + `paths`（支持 `*`），按文件最近的配置作用域应用；未命中配置的裸包名仍不猜。本仓实测路径别名使用极少，主要收益在真实 TS 仓库。
+
+### 6.5 语言描述符 + 跨仓同类型
+
+- 描述符新增 Lua / Bash / PowerShell（共 23 个）；
+- 同名包（多仓镜像）里同名同 kind 的类型声明互连为 `same_type` 边（本仓 10 条），普通单仓索引不产生额外边。
+
+### 6.6 更新后的基准（v0.40）
+
+| 仓库 | 文件 | 内部 import 覆盖率 | 强调用边 | 类型感知 | 弱调用跳过 | 同类型边 |
+|---|---:|---:|---:|---:|---:|---:|
+| deepseek-harness | 18,913 | 99.1% | 12,415 | 147 | 36,395 | 0 |
+| 本工作区 | 21,261 | 98.9% | 12,784 | 250 | 28,710 | 10 |
+| dsh-multiver | 215 | 100% | 339 | 3 | 749 | 0 |
+
+### 6.7 CI
+
+`locira.yml` 改为：PR/push 上跑本仓 `npm run check`、`node --test`（Ubuntu + Windows）、dogfood `init/ci/check --gate`、图覆盖率阈值（`bench-graph --fail-under 90`）；不再安装固定旧版 npm 包。

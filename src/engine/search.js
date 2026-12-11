@@ -89,7 +89,14 @@ export async function loadIndex(indexDir) {
   } catch {
     /* 旧索引：没有 packages 字段 */
   }
-  return { indexDir, files, bags, df, n: files.length, packages }
+  let tsconfigs = null
+  try {
+    const meta = JSON.parse(await fsp.readFile(path.join(indexDir, 'meta.json'), 'utf8'))
+    if (Array.isArray(meta && meta.tsconfigs)) tsconfigs = meta.tsconfigs
+  } catch {
+    /* 旧索引：没有 tsconfigs */
+  }
+  return { indexDir, files, bags, df, n: files.length, packages, tsconfigs }
 }
 
 function declRange(file, queryTerms) {

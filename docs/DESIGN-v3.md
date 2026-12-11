@@ -84,6 +84,7 @@ repo2（dsh-multiver，Rust/JS）：成本 **7% of grep**（与 repo1 一致）�
 
 **决策**：只提交 `files.jsonl` + `modules.json` + `meta.json`；符号表加载时派生。构建 22.7s / 18,866 文件。
 
+**v0.40 依赖图**：调用边默认强连接（调用方 import 目标）+ 类型感知消歧，弱调用 `--calls-all`；图缓存 `.locira/graph.json`；tsconfig 别名；新增 Lua/Bash/PowerShell 描述符；多仓同名包同类型互连。精度审计与基准见 `docs/GRAPH-PARITY.md` §6。
 **v0.39 依赖图**：包名/exports 解析与调用边见 `docs/GRAPH-PARITY.md`（DSH 内部 import 覆盖率 41.5%→99.1%，含置信度与保守消歧）。
 **v0.38 更新（B+C 瘦身）**：`files.jsonl` 不再内联声明、文档类只留骨架；声明集中在 `symbols.jsonl`（本机派生，检索时按 path 合并）。本仓（21,085 文件）实测：files 每文件 **1,340B → 623B**，files+modules+meta 占源码 **17.5% → 8.2%**。**预算口径换成每文件目标**（files ≤1.5KB/文件、骨架 ≤400B/文件）；比例型口径已从产物与面板移除——实验目录 12 个仓库的中位数是 files 占源码 20.8%（骨架 3.6%），这类比例对多文件仓库不可达，不适合当指标。
 

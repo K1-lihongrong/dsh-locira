@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.40.0 — 2026-12-11（调用精度 / 图缓存 / 别名 / 描述符 / CI）
+
+- **CI 修复**：`locira.yml` 现在在 PR/push 上跑本仓 `npm run check` + `node --test`（Ubuntu/Windows 矩阵）、dogfood `init → ci（零 diff）→ check --gate`、图基准阈值（`--fail-under 90`）；不再 `npm i dsh-locira@0.34.0` 测旧包。
+- **调用边精度优先**：默认只保留强连接（调用方静态 import 目标），弱连接跳过；抽样审计脚本 `scripts/audit-calls.mjs`（strong/weak/all）显示强连接 20/20 吻合、弱连接约 20% 可信，故默认排除；`--calls-all` 显式放宽。审计数据写入 `docs/GRAPH-PARITY.md` §6。
+- **类型感知调用**：`obj.method()` 按显式类型（注解/`new T`/`as T`/参数与字段）消歧，且目标文件必须声明该方法（本仓 250 条）。
+- **图缓存**：索引构建时写 `.locira/graph.json`（schema 2，`filesDigest` + `tsconfigDigest`），`impact --calls`/`locira graph` 复用；新增 `locira graph [--rebuild] [--json]` 与 `/locira 图`。
+- **tsconfig 别名**：解析 `tsconfig.json`/`jsconfig.json` 的 `baseUrl`/`paths`（JSONC、`*` 模式），按最近作用域解析。
+- **语言描述符**：新增 Lua / Bash / PowerShell（共 23 个）。
+- **跨仓同类型**：同名包（多仓镜像）内同名同 kind 类型互连为 `same_type` 边（本仓 10 条）。
+- **缓存正确性**：manifest 记录 `descriptorVersion`，描述符变化自动作废增量缓存；graph cache 带 schema + digest 失效。
+- 测试：`node --test` 全绿（新增图形/别名/同类型/图缓存/新描述符断言）；真宿主 mock e2e 通过。
 ## 0.39.0 — 2026-12-11（依赖图追平：包名解析、调用边、置信度）
 
 - **包名解析**：索引构建时收集 `package.json` / `Cargo.toml` / `go.mod` 的包名 → 目录映射（`meta.packages`，本仓 484 个包名）；解析 `@scope/pkg/sub` 时同时尝试 `exports`/`main`（含 `*` 子路径）与 `src/`/`lib/` 约定，并把 `lib/**` 构建产物回推到 `src/**` 源码。内部 import 覆盖率：DSH 41.5% → **99.1%**、本工作区 42.0% → **98.9%**、multiver 100%。

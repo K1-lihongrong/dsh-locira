@@ -27,8 +27,8 @@ test('manifest is written to local state', async () => {
   seed()
   await build(false)
   const m = JSON.parse(fs.readFileSync(path.join(OUT, 'local', 'manifest.json'), 'utf8'))
-  // 缓存格式版本：解析器/字段变化时 +1，旧缓存作废强制全量（当前 4）
-  assert.equal(m.schemaVersion, 4)
+  // 缓存格式版本：解析器/字段变化时 +1，旧缓存作废强制全量（当前 7）
+  assert.equal(m.schemaVersion, 7)
   assert.ok(m.files['src/auth/session.js'])
   assert.equal(typeof m.files['src/auth/session.js'].size, 'number')
 })

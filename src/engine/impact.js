@@ -13,10 +13,20 @@ export function buildDependencyGraph(files, descriptors = null, packages = null,
   const fileSet = new Set(files.map((f) => f.path))
   const forward = new Map()
   const reverse = new Map()
-  const stats = { extracted: 0, inferred: 0, ambiguous: 0, internalUnresolved: 0, external: 0, calls: 0, callEdges: 0, callAmbiguous: 0, callUnresolved: 0 }
+  const byPath = new Map(files.map((f) => [f.path, f]))
+  const stats = { extracted: 0, inferred: 0, ambiguous: 0, internalUnresolved: 0, external: 0, calls: 0, callEdges: 0, callAmbiguous: 0, callUnresolved: 0, callWeakSkipped: 0, callTyped: 0 }
   const includeCalls = options.includeCalls === true
+  const callMode = options.callMode === 'all' ? 'all' : 'strong'
+  const aliases = options.aliases || null
+  const wantSameType = options.sameType === true
+  const importAdj = new Map()
+  const edgeTypes = new Map()
   let edges = 0
   let unresolved = 0
+  const markType = (from, to, type) => {
+    const key = from + '\u0000' + to
+    if (!edgeTypes.has(key)) edgeTypes.set(key, type)
+  }
   const add = (map, from, to) => {
     let s = map.get(from)
     if (!s) { s = new Set(); map.set(from, s) }
@@ -25,7 +35,7 @@ export function buildDependencyGraph(files, descriptors = null, packages = null,
   for (const f of files) {
     const desc = descriptorFor(f.path, descriptors)
     for (const spec of f.imports || []) {
-      const edge = resolveEdge(f.path, spec, desc, fileSet, { packages })
+      const edge = resolveEdge(f.path, spec, desc, fileSet, { packages, aliases })
       const internal = !isNonCodeSpec(spec) && (String(spec).startsWith('.') || Boolean(matchPackageSpec(spec, packages)))
       if (!edge) {
         if (internal) { stats.internalUnresolved++; unresolved++ } else stats.external++
@@ -34,11 +44,52 @@ export function buildDependencyGraph(files, descriptors = null, packages = null,
       if (edge.confidence === 'AMBIGUOUS') { stats.ambiguous++; continue }
       add(forward, f.path, edge.target)
       add(reverse, edge.target, f.path)
+      if (!importAdj.has(f.path)) importAdj.set(f.path, new Set())
+      importAdj.get(f.path).add(edge.target)
+      markType(f.path, edge.target, 'import')
       edges++
       if (edge.confidence === 'EXTRACTED') stats.extracted++
       else stats.inferred++
     }
   }
+  // 跨仓同类型（可选）：同一索引内多个同名包（多仓镜像）里同名同 kind 的类型声明互连。
+  // 只在真的存在重复包名时触发，普通单仓索引不会有额外边。
+  if (wantSameType && packages && typeof packages === 'object') {
+    const TYPE_KINDS = new Set(['class', 'interface', 'type', 'enum', 'struct', 'record'])
+    for (const name of Object.keys(packages)) {
+      const entries = packages[name]
+      if (!Array.isArray(entries) || entries.length < 2) continue
+      const dirs = entries.map((e) => (e && e.dir) || '').filter(Boolean)
+      if (dirs.length < 2) continue
+      const byType = new Map()
+      for (const f of files) {
+        const dir = dirs.find((d) => f.path === d || f.path.startsWith(d + '/'))
+        if (!dir) continue
+        for (const d of f.decls || []) {
+          if (!d || !d.name || !TYPE_KINDS.has(d.kind)) continue
+          const key = d.kind + ':' + d.name
+          if (!byType.has(key)) byType.set(key, [])
+          byType.get(key).push({ dir, file: f.path })
+        }
+      }
+      for (const list of byType.values()) {
+        const dirsSeen = new Set(list.map((x) => x.dir))
+        if (dirsSeen.size < 2) continue
+        // 不同包目录之间两两连边（同名同 kind 的类型）
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            if (list[i].dir === list[j].dir) continue
+            add(forward, list[i].file, list[j].file)
+            add(reverse, list[j].file, list[i].file)
+            markType(list[i].file, list[j].file, 'same_type')
+            edges++
+            stats.sameType = (stats.sameType || 0) + 1
+          }
+        }
+      }
+    }
+  }
+
   // 调用边（可选）：标识符 → 唯一定义文件；多定义算 AMBIGUOUS 不连边（与 Graphify 保守规则一致）。
   if (includeCalls) {
     const defs = new Map()
@@ -50,22 +101,51 @@ export function buildDependencyGraph(files, descriptors = null, packages = null,
         else defs.set(d.name, new Set([f.path]))
       }
     }
+    const link = (from, target) => {
+      if (from === target) return false
+      add(forward, from, target)
+      add(reverse, target, from)
+      markType(from, target, 'call')
+      edges++
+      return true
+    }
+    // 1) 类型感知的接收者调用：obj.method()，obj 的显式类型唯一、且方法定义在该类型文件里。
+    //    这是调用边里精度最高的一档（不依赖同名唯一，而是类型+方法双约束）。
     for (const f of files) {
+      const vars = f.tvars || {}
+      for (const pair of f.tcalls || []) {
+        if (!Array.isArray(pair) || pair.length < 2) continue
+        const [recv, method] = pair
+        const type = vars[recv]
+        if (!type) continue
+        const tf = defs.get(type)
+        if (!tf || tf.size === 0) continue
+        // 类型名可能多处定义：优先限定在「调用方 import 的文件」里唯一，再退回全局唯一。
+        const adj = importAdj.get(f.path) || new Set()
+        const local = [...tf].filter((p) => adj.has(p))
+        const target = local.length === 1 ? local[0] : (tf.size === 1 ? [...tf][0] : null)
+        if (!target) continue
+        const decls = byPath.get(target)?.decls
+        if (!Array.isArray(decls) || !decls.some((d) => d && d.name === method)) continue
+        if (link(f.path, target)) stats.callTyped++
+      }
+    }
+    // 2) 词法调用名：唯一符号名；默认只保留「调用方静态 import 了目标」的强连接（精度优先）。
+    for (const f of files) {
+      const adj = importAdj.get(f.path) || new Set()
       for (const name of f.calls || []) {
         stats.calls++
         const targets = defs.get(name)
         if (!targets || targets.size === 0) { stats.callUnresolved++; continue }
         if (targets.size > 1) { stats.callAmbiguous++; continue }
         const target = [...targets][0]
-        if (target === f.path) continue
-        add(forward, f.path, target)
-        add(reverse, target, f.path)
-        edges++
-        stats.callEdges++
+        const strong = adj.has(target)
+        if (callMode === 'strong' && !strong) { stats.callWeakSkipped++; continue }
+        if (link(f.path, target)) stats.callEdges++
       }
     }
   }
-  return { forward, reverse, fileSet, edges, unresolved, stats }
+  return { forward, reverse, fileSet, edges, unresolved, stats, edgeTypes }
 }
 
 function tokens(s) {

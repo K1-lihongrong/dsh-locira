@@ -105,7 +105,7 @@ function matchesTo(globs, target) {
  * 判定一次编辑是否违反规则。
  * @returns null | {ruleId, from, to, spec, severity, mode}
  */
-export function checkEdit({ rules = [], filePath = '', addedText = '', descriptors = null, files = null, packages = null } = {}) {
+export function checkEdit({ rules = [], filePath = '', addedText = '', descriptors = null, files = null, packages = null, aliases = null } = {}) {
   if (!filePath || !addedText) return null
   const desc = descriptors ? descriptorFor(filePath, descriptors) : null
   // 索引路径集合（用于「向上找 marker」判 crate 根）；按需构建，只算一次。
@@ -126,7 +126,7 @@ export function checkEdit({ rules = [], filePath = '', addedText = '', descripto
     for (const spec of specs) {
       // 守卫只求「路径」，不要求目标文件已存在（新建文件/未索引文件也要能判）；
       // 包名按 packages 映射解析；多候选仍按 AMBIGUOUS 处理（不判，避免误拦）。
-      const edge = resolveEdge(filePath, spec, desc, files ? filesFor() : new Set(), { packages, requireFile: false })
+      const edge = resolveEdge(filePath, spec, desc, files ? filesFor() : new Set(), { packages, aliases, requireFile: false })
       if (!edge || !edge.target) continue
       if (matchesEdgeTo(rule.to || [], edge.target)) {
         return { ruleId: rule.id, from: filePath, to: edge.target, spec, severity: rule.severity, mode: rule.kind, confidence: edge.confidence }

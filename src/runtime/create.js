@@ -19,6 +19,7 @@ import { loadLedger, historyWithArchive } from '../engine/ledger.js'
 import { checkEdit, guardMessage } from '../engine/guard.js'
 import { loadDescriptors } from '../engine/descriptors.js'
 import { loadRulesFile, listRules, createRule, upsertRule, saveRulesFile, approveRule } from '../engine/rules.js'
+import { loadOrBuildGraph, graphStats } from '../engine/graphcache.js'
 import { loadRepoConfig, setRepoConfig } from '../engine/config-file.js'
 import { UNINITIALIZED, UNINIT_HINT, NUDGE_TEXT, isUninitializedError, initializeRepo, refreshRepo, probeIndexSync } from './init.js'
 
@@ -451,6 +452,7 @@ export function createRuntime({ defineTool, createUserMessage }) {
               descriptors: ds,
               files: loaded.index?.files || null,
               packages: loaded.index?.packages || null,
+              aliases: loaded.index?.tsconfigs || null,
             })
             if (!violation) return next()
             if (loaded.cfg.guardMode === 'deny') throw new Error(guardMessage(violation))
@@ -881,9 +883,9 @@ async function ensureIndex(state, dir, config) {
 const SUBCOMMAND_ALIASES = {
   状态: 'status', 查看: 'show', 看: 'show', 检索: 'find', 找: 'find',
   影响: 'impact', 检查: 'check', 刷新: 'refresh', 设置: 'config', 帮助: 'help', 初始化: 'init', 初始化仓库: 'init',
-  规则: 'rules', 批准: 'approve', 开启规则: 'rules-on', 关闭规则: 'rules-off', 硬拦规则: 'rules-hard',
+  规则: 'rules', 批准: 'approve', 开启规则: 'rules-on', 关闭规则: 'rules-off', 硬拦规则: 'rules-hard', 图: 'graph',
   'rules-on': 'rules-on', 'rules-off': 'rules-off', 'rules-hard': 'rules-hard',
-  status: 'status', show: 'show', find: 'find', impact: 'impact',
+  status: 'status', show: 'show', find: 'find', impact: 'impact', graph: 'graph',
   check: 'check', refresh: 'refresh', config: 'config', help: 'help', init: 'init',
   rules: 'rules', approve: 'approve',
 }
@@ -952,25 +954,43 @@ async function handleCommand(inv, state, config, ensure, cfgFor, descriptorsFor,
       return { kind: 'success', text: lines.filter(Boolean).join('\n') }
     }
     case 'impact': {
-      const wantsCalls = /--calls\b/.test(arg)
-      const query = arg.replace(/--calls\b/g, '').trim()
+      const wantsCalls = /--calls(-all)?\b/.test(arg)
+      const callsAll = /--calls-all\b/.test(arg)
+      const query = arg.replace(/--calls(-all)?\b/g, '').trim()
       if (!query) return { kind: 'success', text: '用法：/locira 影响 <路径或模块> [--calls]' }
       const loaded = await ensure(agent)
       if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }
-      const graph = buildDependencyGraph(loaded.index.files, await descriptorsFor(), loaded.index.packages, { includeCalls: wantsCalls })
+      const graph = wantsCalls
+        ? (await loadOrBuildGraph(loaded.dir, loaded.index, await descriptorsFor(), { callMode: callsAll ? 'all' : 'strong' })).graph
+        : buildDependencyGraph(loaded.index.files, await descriptorsFor(), loaded.index.packages, { aliases: loaded.index.tsconfigs })
       const seeds = resolveSeeds(loaded.index.files, query)
       const res = impact(graph, { files: loaded.index.files, seeds, depth: 2, rank: 'bfs', top: 60, query })
       const agg = aggregateByModule(res, loaded.index.files)
       const es = graph.stats || {}
-      const edgeLine = '边：import EXTRACTED ' + (es.extracted || 0) + ' / INFERRED ' + (es.inferred || 0) + (wantsCalls ? ' / call ' + (es.callEdges || 0) : '') + ' / AMBIGUOUS 跳过 ' + ((es.ambiguous || 0) + (es.callAmbiguous || 0)) + ' / 内部未解析 ' + (es.internalUnresolved || 0)
+      const edgeLine = '边：import EXTRACTED ' + (es.extracted || 0) + ' / INFERRED ' + (es.inferred || 0) + (wantsCalls ? ' / call ' + (es.callEdges || 0) + '（类型感知 ' + (es.callTyped || 0) + '，弱调用跳过 ' + (es.callWeakSkipped || 0) + '）' : '') + ' / AMBIGUOUS 跳过 ' + ((es.ambiguous || 0) + (es.callAmbiguous || 0)) + ' / 内部未解析 ' + (es.internalUnresolved || 0)
       const text = [renderImpact(res, { query }), agg.length ? '按模块：' + agg.slice(0, 8).map((a) => a.module + '×' + a.count).join('、') : '', edgeLine, wantsCalls ? '' : '（加 --calls 可把调用关系也纳入影响面）'].filter(Boolean).join('\n')
       return { kind: 'success', text }
+    }
+    case 'graph': {
+      const loaded = await ensure(agent)
+      if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }
+      const { graph, cached, file } = await loadOrBuildGraph(loaded.dir, loaded.index, await descriptorsFor(), {})
+      const s = graphStats(graph)
+      const st = s.engine || {}
+      return { kind: 'success', text: [
+        'locira 图（' + (cached ? '缓存命中' : '已重建') + '）',
+        '- 节点: ' + s.files + '｜唯一边对: ' + s.edges + '｜内部未解析 import: ' + s.unresolved,
+        '- import: EXTRACTED ' + (st.extracted || 0) + ' / INFERRED ' + (st.inferred || 0) + ' / AMBIGUOUS 跳过 ' + (st.ambiguous || 0),
+        '- call: ' + ((st.callEdges || 0) + (st.callTyped || 0)) + '（类型感知 ' + (st.callTyped || 0) + '｜弱跳过 ' + (st.callWeakSkipped || 0) + '｜AMBIGUOUS ' + (st.callAmbiguous || 0) + '）',
+        '- 跨仓同类型边: ' + (st.sameType || 0),
+        '- 缓存: ' + (file || '（未写入）'),
+      ].join('\n') }
     }
     case 'check': {
       const loaded = await ensure(agent)
       if (loaded.error) return { kind: 'success', text: '索引不可用：' + loaded.error }
       const invs = loaded.invariants || (await loadInvariantsFile(loaded.dir))
-      const { violations, stats } = evaluateDependencyRules({ files: loaded.index.files, rules: invs.rules, descriptors: await descriptorsFor(), packages: loaded.index.packages })
+      const { violations, stats } = evaluateDependencyRules({ files: loaded.index.files, rules: invs.rules, descriptors: await descriptorsFor(), packages: loaded.index.packages, aliases: loaded.index.tsconfigs })
       const s = summarize({ violations, stats, rules: invs.rules })
       const lines = [
         'locira 检查',
@@ -1065,14 +1085,15 @@ async function handleCommand(inv, state, config, ensure, cfgFor, descriptorsFor,
       ].join('\n') }
     }
     case 'unknown':
-      return { kind: 'success', text: '未知子命令。可用：/locira 找｜看｜影响｜检查｜规则｜刷新｜状态｜设置｜帮助' }
+      return { kind: 'success', text: '未知子命令。可用：/locira 找｜看｜影响｜检查｜规则｜图｜刷新｜状态｜设置｜帮助' }
     default:
       return { kind: 'success', text: [
         'locira —— 仓库记忆',
         '用法：',
         '  /locira 找 <问题>      检索',
         '  /locira 看 <路径>       查看记录与历史',
-        '  /locira 影响 <路径>     影响分析（加 --calls 含调用边）',
+        '  /locira 影响 <路径>     影响分析（加 --calls 含强调用边；--calls-all 放宽）',
+        '  /locira 图              依赖图缓存统计（import + 调用边）',
         '  /locira 检查            校验索引与约束',
         '  /locira 规则            列出规则（草稿/生效）',
         '  /locira 批准 <id>       批准一条草稿规则（只能由人执行）',

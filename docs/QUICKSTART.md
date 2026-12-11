@@ -44,7 +44,8 @@ Agent 侧（默认静默工具型）：
 locira config set assist inline-b1   # 可选：让 Agent 每 turn 首步看到模块概览
 locira find "登录超时"            # 或 /locira 找 登录超时
 locira refresh                    # 或 /locira 刷新（面板「立即刷新」同一路径）
-locira impact src/api --depth 2 --calls   # 含调用边（默认只算 import）
+locira impact src/api --depth 2 --calls   # 含调用边（默认强连接；--calls-all 放宽）
+locira graph                              # 依赖图缓存统计（import + 调用边 + 置信度）
 locira show src/auth/session.js --history
 locira check --gate               # CI 用
 locira progress                   # 一页交接（约 300–600 token）

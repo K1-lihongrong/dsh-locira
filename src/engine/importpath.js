@@ -200,6 +200,44 @@ function sourceProbes(dir, target) {
   return out
 }
 
+/**
+ * tsconfig/jsconfig 的 paths 别名（v0.40）：按文件最近的配置作用域解析。
+ * aliases: [{dir, baseUrl, paths:[{pattern,targets}]}]
+ */
+export function aliasProbes(fromPath, spec, aliases) {
+  if (!Array.isArray(aliases) || aliases.length === 0) return null
+  const s = String(spec || '')
+  let best = null
+  for (const a of aliases) {
+    if (!a || !Array.isArray(a.paths) || a.paths.length === 0) continue
+    const dir = String(a.dir || '')
+    const inScope = dir === '' || fromPath.startsWith(dir + '/') || fromPath === dir
+    if (!inScope) continue
+    if (!best || dir.length > String(best.dir || '').length) best = a
+  }
+  if (!best) return null
+  const baseDir = joinBase(String(best.dir || ''), String(best.baseUrl || '.'))
+  for (const entry of best.paths) {
+    const pattern = String(entry.pattern || '')
+    const targets = Array.isArray(entry.targets) ? entry.targets : []
+    if (!pattern || targets.length === 0) continue
+    const star = pattern.indexOf('*')
+    let mid = ''
+    if (star === -1) {
+      if (s !== pattern) continue
+    } else {
+      const pre = pattern.slice(0, star)
+      const post = pattern.slice(star + 1)
+      if (!s.startsWith(pre) || !s.endsWith(post) || s.length < pre.length + post.length) continue
+      mid = s.slice(pre.length, s.length - post.length)
+    }
+    const probes = []
+    for (const t of targets) probes.push(joinBase(baseDir, String(t).replace('*', mid)))
+    return probes
+  }
+  return null
+}
+
 /** 按 package.json exports/main 映射出候选路径（支持 '*' 子路径模式）。 */
 function exportProbes(entry, rest) {
   const map = entry && entry.map && typeof entry.map === 'object' ? entry.map : null
@@ -267,7 +305,12 @@ export function resolveEdge(fromPath, spec, desc, files, options = {}) {
     return pick([joinBase(dirOf(fromPath), s)], exts, files, 'relative', requireFile)
   }
   const pkg = matchPackageSpec(s, options.packages)
-  if (!pkg) return null // 外部包：不猜
+  if (!pkg) {
+    // tsconfig paths 别名（@/x、~/* 等）
+    const aliased = aliasProbes(fromPath, s, options.aliases)
+    if (aliased) return pick(aliased, exts, files, 'alias', requireFile)
+    return null // 外部包：不猜
+  }
   // 包入口约定：直接路径 + src/ + lib/（多数 TS monorepo 的包根是 src/index.ts）。
   const probes = []
   for (const e of pkg.entries) {

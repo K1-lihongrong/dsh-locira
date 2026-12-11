@@ -10,12 +10,15 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadDescriptors, scanExtensions, descriptorTier } from './descriptors.js';
-import * as engine from './parse.js';
+import * as engine from './parse.js'
+import { extractTypedRefs } from './typeref.js';
 import { loadInvariantsFile } from './invariants.js';
 import { renderContext } from './render.js';
 import { loadLedger, updateLedger, saveLedger } from './ledger.js';
 import { buildProgress } from './progress.js';
-import { README_TEXT } from './readme.js';
+import { README_TEXT } from './readme.js'
+import { buildDependencyGraph } from './impact.js'
+import { saveGraph } from './graphcache.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.join(HERE, '..', '..');
@@ -208,6 +211,29 @@ async function measureRepo() {
 }
 
 // ---------- per-file ----------
+/** 去 JSONC 注释与尾逗号（tsconfig 常见写法）；字符串内的 // 不误删。 */
+function stripJsonc(text) {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const n = text[i + 1];
+    if (inStr) {
+      out += c;
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') { inStr = true; out += c; continue; }
+    if (c === '/' && n === '/') { while (i < text.length && text[i] !== '\n') i++; continue; }
+    if (c === '/' && n === '*') { i += 2; while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++; i += 1; continue; }
+    out += c;
+  }
+  return out.replace(/,\s*([}\]])/g, '$1');
+}
+
 /** package.json 的 exports/main 压平成 { 子路径: 目标文件 }（只保留字符串值，上限 40 条）。 */
 function flattenExports(j) {
   const out = {}
@@ -291,13 +317,14 @@ function moduleOf(rel, pkgSet) {
  * 增量复用需要 decls/doc/imports 这些解析产物）；缺它时退回旧布局并按 path 合并
  * symbols.jsonl，保证升级过程可无损过渡。
  */
-async function loadPreviousState(outDir) {
+async function loadPreviousState(outDir, currentDescriptorVersion) {
   const manifestPath = path.join(outDir, 'local', 'manifest.json');
   try {
     const mraw = await fsp.readFile(manifestPath, 'utf8');
     const manifest = JSON.parse(mraw);
-    // 解析器/缓存字段变了就必须全量重建，否则会复用缺少新字段的旧条目。
+    // 解析器/缓存字段/语言描述符变了就必须全量重建，否则会复用旧条目。
     if (manifest.schemaVersion !== CACHE_SCHEMA_VERSION) return null;
+    if (String(manifest.descriptorVersion || '') !== String(currentDescriptorVersion || '')) return null;
     const entries = new Map();
     const collect = (text) => {
       for (const line of text.split('\n')) {
@@ -360,7 +387,7 @@ async function loadPreviousState(outDir) {
 }
 
 // 增量缓存格式版本：解析产物/字段变化（如新增 gen 标记）时 +1，旧缓存直接作废强制全量。
-const CACHE_SCHEMA_VERSION = 4;
+const CACHE_SCHEMA_VERSION = 7;
 
 // ---------- 生成物识别（派生护栏，不需要人工批准） ----------
 const GEN_SEGMENTS = new Set(['dist', 'generated', '__generated__', 'third_party', 'third-party', 'vendor', 'coverage', '.next', '.nuxt', '.output', '.svelte-kit']);
@@ -425,6 +452,14 @@ async function parseAll(files, pkgSet) {
           entry.calls = engine.extractCallNames(text, CALL_CAP).filter((n) => !declNames.has(n))
         } catch {
           entry.calls = []
+        }
+        // 接收者类型（v0.40）：给 obj.method() 做类型消歧；认不出不猜。
+        try {
+          const typed = extractTypedRefs(text, { varCap: CALL_CAP, callCap: CALL_CAP })
+          if (Object.keys(typed.vars).length) entry.tvars = typed.vars
+          if (typed.calls.length) entry.tcalls = typed.calls
+        } catch {
+          /* 类型提取失败不影响调用名提取 */
         }
         if (baseOf(f.rel) === 'package.json') {
           try {
@@ -569,7 +604,7 @@ for (const mf of manifests) {
 log('package dirs:', pkgSet.size, 'cargo manifests:', cargoMeta.size, 'go modules:', goMeta.size);
 
 // 增量：复用未变更文件的条目，只重解析变更/新增文件
-const prev = options.incremental ? await loadPreviousState(OUT_DIR) : null;
+const prev = options.incremental ? await loadPreviousState(OUT_DIR, descriptorVersion) : null;
 const reusedEntries = [];
 const toParse = [];
 let deletedCount = 0;
@@ -628,6 +663,33 @@ for (const name of Object.keys(packageMap).sort()) {
   packages[name] = packageMap[name].slice().sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : a.kind < b.kind ? -1 : 1));
 }
 
+// tsconfig/jsconfig paths 别名（@/x、~/* 等）：按配置文件目录作用域保存。
+const tsconfigs = [];
+for (const e of entries) {
+  const base = baseOf(e.path);
+  if (base !== 'tsconfig.json' && base !== 'jsconfig.json') continue;
+  try {
+    const raw = await fsp.readFile(path.join(REPO_ROOT, e.path), 'utf8');
+    const j = JSON.parse(stripJsonc(raw));
+    const co = (j && j.compilerOptions) || {};
+    const paths = [];
+    if (co.paths && typeof co.paths === 'object') {
+      for (const [pattern, targets] of Object.entries(co.paths)) {
+        if (!Array.isArray(targets) || targets.length === 0) continue;
+        const clean = targets.filter((t) => typeof t === 'string').slice(0, 3);
+        if (!clean.length) continue;
+        paths.push({ pattern: String(pattern), targets: clean });
+        if (paths.length >= 50) break;
+      }
+    }
+    if (paths.length) tsconfigs.push({ dir: e.dir, baseUrl: typeof co.baseUrl === 'string' ? co.baseUrl : '.', paths });
+  } catch {
+    /* 解析失败：忽略该配置 */
+  }
+}
+tsconfigs.sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0));
+const tsconfigDigest = crypto.createHash('sha256').update(JSON.stringify(tsconfigs)).digest('hex').slice(0, 16);
+
 const pkgMeta = new Map();
 for (const e of entries) if (e.pkgDoc) pkgMeta.set(e.dir, e.pkgDoc);
 const fileModule = new Map(entries.map((e) => [e.path, e.module]));
@@ -671,6 +733,8 @@ const fileLines = entries.map((e) => {
     row.imports = e.imports
     row.testTitles = e.testTitles
     if (Array.isArray(e.calls) && e.calls.length) row.calls = e.calls
+    if (e.tvars && Object.keys(e.tvars).length) row.tvars = e.tvars
+    if (Array.isArray(e.tcalls) && e.tcalls.length) row.tcalls = e.tcalls
   }
   if (e.lang_tier) row.lang_tier = e.lang_tier;
   if (e.gen) row.gen = true;
@@ -679,6 +743,11 @@ const fileLines = entries.map((e) => {
 const filesJsonl = fileLines.join('\n') + '\n';
 const filesJsonlDigest = crypto.createHash('sha256').update(filesJsonl, 'utf8').digest('hex').slice(0, 16);
 const filesJsonlBytes = Buffer.byteLength(filesJsonl, 'utf8');
+
+// 依赖图（import + 强调用边）随索引构建一次：写入 graph.json，impact/CLI/面板复用。
+const graph = buildDependencyGraph(entries, ds, packages, { includeCalls: true, callMode: 'strong', aliases: tsconfigs, sameType: true });
+const graphByType = {};
+if (graph.edgeTypes) for (const type of graph.edgeTypes.values()) graphByType[type] = (graphByType[type] || 0) + 1;
 
 // symbols.jsonl：所有声明（含文本层的 heading/key/section 与 tier-b suspected）。
 // 它是检索的符号表来源；文件级信息在 files.jsonl，两者按 path 合并。
@@ -734,6 +803,16 @@ const meta = {
   invariants: { file: '../invariants.json', exists: invariants.exists, rules: invariants.rules.length, warnings: invariants.warnings.length },
   fileCount: entries.length,
   packageCount: Object.keys(packages).length,
+  tsconfigs,
+  tsconfigDigest,
+  graph: {
+    schemaVersion: 1,
+    filesDigest: filesJsonlDigest + ':' + tsconfigDigest,
+    edges: graph.edgeTypes ? graph.edgeTypes.size : graph.edges,
+    unresolved: graph.unresolved,
+    byType: graphByType,
+    stats: graph.stats,
+  },
   packages,
   generatedFileCount: entries.filter((e) => e.gen).length,
   symbolCount: symLines.length,
@@ -807,6 +886,7 @@ await fsp.mkdir(OUT_DIR, { recursive: true });
 await fsp.mkdir(path.join(OUT_DIR, 'local'), { recursive: true });
 // 账本：append-only，记录每次变更（供 show --history / compact）
 await saveLedger(OUT_DIR, ledgerUpdate.rows);
+await saveGraph(OUT_DIR, graph, filesJsonlDigest + ':' + tsconfigDigest);
 await fsp.writeFile(path.join(OUT_DIR, 'files.jsonl'), filesJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'symbols.jsonl'), symbolsJsonl);
 await fsp.writeFile(path.join(OUT_DIR, 'modules.json'), modulesJson);
@@ -832,6 +912,7 @@ if (writeSkill) {
 // 本机增量状态（不提交；克隆后首次 refresh 走全量）
 const manifest = {
   schemaVersion: CACHE_SCHEMA_VERSION,
+  descriptorVersion,
   files: Object.fromEntries(
     files
       .slice()

@@ -7,6 +7,7 @@ import { loadIndex, find, renderPlan, digest } from './engine/search.js'
 import { buildIndex } from './engine/build.js'
 import { loadInvariantsFile, evaluateDependencyRules, summarize } from './engine/invariants.js'
 import { buildDependencyGraph, resolveSeeds, impact, aggregateByModule, renderImpact } from './engine/impact.js'
+import { loadOrBuildGraph, graphStats, graphPath } from './engine/graphcache.js'
 import { loadLedger, historyOf, historyWithArchive, foldLedger, saveLedger, serializeLedger, effectiveRows } from './engine/ledger.js'
 import { buildProgress } from './engine/progress.js'
 import { loadRulesFile, listRules, approveRule, createRule, removeRule, upsertRule, saveRulesFile, scaffoldFiles } from './engine/rules.js'
@@ -36,7 +37,8 @@ const HELP = [
   '  locira refresh                                   同 init（M1 全量重建；M2 起增量）',
   '  locira find <问题> [--index <目录>] [--top N]   检索（默认目录 .locira）',
   '  locira status [--index <目录>]                   索引状态',
-  '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--calls] [--json]  影响分析',
+  '  locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst] [--calls|--calls-all] [--json]  影响分析',
+  '  locira graph [--rebuild] [--json]                      依赖图缓存统计（import + 调用边）',
   '  locira pr-comment [--target <路径>] [--dry-run|--post --repo <owner/name> --pr <N>]  生成/投递 PR 评论',
   '  locira ci                                         CI 门禁：无变化刷新零 diff + 约束校验（失败退出码 1）',
   '  locira sim [--turns N] [--steps-per-turn M] [--assist inline-b1|tool]  缓存安全仿真（C1 恒定/只追加/预算；非真宿主）',
@@ -58,7 +60,7 @@ const HELP = [
 ].join('\n')
 
 function parseArgs(argv) {
-  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '', yes: false, readOnly: false, noSkill: false, calls: false }
+  const opts = { index: DEFAULTS.indexDir, top: 5, root: process.cwd(), gate: false, depth: 2, rank: 'bfs', json: false, history: false, keep: 2, by: '', yes: false, readOnly: false, noSkill: false, calls: false, callsAll: false, rebuild: false }
   const pos = []
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -70,6 +72,8 @@ function parseArgs(argv) {
     if (a === '--depth') { opts.depth = Number(argv[++i]); continue }
     if (a === '--rank') { opts.rank = argv[++i]; continue }
     if (a === '--calls') { opts.calls = true; continue }
+    if (a === '--calls-all') { opts.calls = true; opts.callsAll = true; continue }
+    if (a === '--rebuild') { opts.rebuild = true; continue }
     if (a === '--json') { opts.json = true; continue }
     if (a === '--history') { opts.history = true; continue }
     if (a === '--keep') { opts.keep = Number(argv[++i]); continue }
@@ -188,8 +192,8 @@ export async function main(argv) {
       const idx = await loadIndex(indexDir)
       const inv = await loadInvariantsFile(indexDir)
       const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
-      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors(), packages: idx.packages })
-      const graph = buildDependencyGraph(idx.files, await descriptors(), idx.packages)
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors(), packages: idx.packages, aliases: idx.tsconfigs })
+      const graph = buildDependencyGraph(idx.files, await descriptors(), idx.packages, { aliases: idx.tsconfigs })
       const check = { ...summarize({ violations, stats, rules: inv.rules }), violations, graphEdges: graph.edges, graphUnresolved: graph.unresolved }
       const target = pos.slice(1).join(' ').trim()
       let imp = null
@@ -336,7 +340,7 @@ export async function main(argv) {
         || metaBefore.progressDigest !== metaAfter.progressDigest
       const idx = await loadIndex(outDir)
       const inv = await loadInvariantsFile(outDir)
-      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors(), packages: idx.packages })
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors(), packages: idx.packages, aliases: idx.tsconfigs })
       const s = summarize({ violations, stats, rules: inv.rules })
       const report = {
         ok: !drift && s.ok,
@@ -422,11 +426,30 @@ export async function main(argv) {
       }, null, 2))
       return 0
     }
+    if (cmd === 'graph') {
+      const idx = await loadIndex(indexDir)
+      const { graph, cached, file } = await loadOrBuildGraph(indexDir, idx, await descriptors(), { rebuild: opts.rebuild })
+      const s = graphStats(graph)
+      if (opts.json) {
+        console.log(JSON.stringify({ indexDir, cached, file, ...s }, null, 2))
+      } else {
+        const st = s.engine || {}
+        console.log('locira graph（' + (cached ? '缓存命中' : '已重建') + '）')
+        console.log('- 节点: ' + s.files + '｜唯一边对: ' + s.edges + '｜内部未解析 import: ' + s.unresolved)
+        console.log('- import: EXTRACTED ' + (st.extracted || 0) + ' / INFERRED ' + (st.inferred || 0) + ' / AMBIGUOUS 跳过 ' + (st.ambiguous || 0))
+        console.log('- call: ' + ((st.callEdges || 0) + (st.callTyped || 0)) + '（类型感知 ' + (st.callTyped || 0) + '｜弱跳过 ' + (st.callWeakSkipped || 0) + '｜AMBIGUOUS ' + (st.callAmbiguous || 0) + '）')
+        console.log('- 跨仓同类型边: ' + (st.sameType || 0))
+        console.log('- 缓存: ' + (file || graphPath(indexDir)))
+      }
+      return 0
+    }
     if (cmd === 'impact') {
       const query = pos.slice(1).join(' ').trim()
       if (!query) { console.error('用法：locira impact <路径|模块> [--depth N] [--rank bfs|bestfirst]'); return 2 }
       const idx = await loadIndex(indexDir)
-      const graph = buildDependencyGraph(idx.files, await descriptors(), idx.packages, { includeCalls: opts.calls })
+      const graph = opts.calls
+        ? (await loadOrBuildGraph(indexDir, idx, await descriptors(), { callMode: opts.callsAll ? 'all' : 'strong', rebuild: opts.rebuild })).graph
+        : buildDependencyGraph(idx.files, await descriptors(), idx.packages, { aliases: idx.tsconfigs })
       const seeds = resolveSeeds(idx.files, query)
       const res = impact(graph, { files: idx.files, seeds, depth: opts.depth, rank: opts.rank === 'bestfirst' ? 'bestfirst' : 'bfs', top: 60, query })
       if (opts.json) {
@@ -436,7 +459,7 @@ export async function main(argv) {
         const agg = aggregateByModule(res, idx.files)
         if (agg.length) console.log('按模块：' + agg.slice(0, 8).map((a) => a.module + '×' + a.count).join('、'))
         const es = graph.stats || {}
-        console.log(`（图：${graph.edges} 条边 = import EXTRACTED ${es.extracted || 0} + INFERRED ${es.inferred || 0} + call ${es.callEdges || 0}；AMBIGUOUS 跳过 ${(es.ambiguous || 0) + (es.callAmbiguous || 0)}；内部未解析 ${graph.unresolved}）`)
+        console.log(`（图：${graph.edges} 条边 = import EXTRACTED ${es.extracted || 0} + INFERRED ${es.inferred || 0} + call ${es.callEdges || 0}（类型感知 ${es.callTyped || 0}）；AMBIGUOUS 跳过 ${(es.ambiguous || 0) + (es.callAmbiguous || 0)}；弱调用跳过 ${es.callWeakSkipped || 0}；内部未解析 ${graph.unresolved}）`)
       }
       return 0
     }
@@ -444,9 +467,9 @@ export async function main(argv) {
       const idx = await loadIndex(indexDir)
       const inv = await loadInvariantsFile(indexDir)
       const meta = await readJson(path.join(indexDir, 'meta.json')).catch(() => ({}))
-      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors(), packages: idx.packages })
+      const { violations, stats } = evaluateDependencyRules({ files: idx.files, rules: inv.rules, descriptors: await descriptors(), packages: idx.packages, aliases: idx.tsconfigs })
       const summary = summarize({ violations, stats, rules: inv.rules })
-      const graph = buildDependencyGraph(idx.files, await descriptors(), idx.packages)
+      const graph = buildDependencyGraph(idx.files, await descriptors(), idx.packages, { aliases: idx.tsconfigs })
       const report = {
         ...summary,
         graphEdges: graph.edges,

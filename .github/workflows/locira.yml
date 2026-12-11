@@ -1,21 +1,39 @@
-# locira CI：PR 上构建索引 + 无变化刷新断言 + 约束门禁
+# locira CI：本仓测试 + dogfood 零 diff + 约束门禁 + 图基准阈值
 name: locira
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 jobs:
-  check:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19'
+      - name: Syntax check
+        run: npm run check
+      - name: Unit tests
+        run: node --test
+  dogfood:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Install locira
-        run: npm i -D dsh-locira@0.34.0
-      - name: Build index
-        run: npx locira init --root . --no-skill
+          node-version: '22.19'
+      # 本仓无运行时依赖：直接用 bin/cli，不装 npm 上的旧版
+      - name: Build index of this repo
+        run: node bin/locira.js init --root . --no-skill
       - name: Zero-diff refresh
-        run: npx locira ci --index .locira --root .
+        run: node bin/locira.js ci --index .locira --root .
       - name: Constraint gate
-        run: npx locira check --root . --gate
+        run: node bin/locira.js check --root . --gate
+      - name: Graph regression gate (import coverage >= 90%)
+        run: node scripts/bench-graph.mjs --calls --index .locira --fail-under 90

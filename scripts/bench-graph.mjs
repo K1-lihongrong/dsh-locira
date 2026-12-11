@@ -17,12 +17,13 @@ import { loadDescriptors } from '../src/engine/descriptors.js'
 import { descriptorFor, resolveEdge, matchPackageSpec, isNonCodeSpec } from '../src/engine/importpath.js'
 import { buildIndex } from '../src/engine/build.js'
 import { loadIndex } from '../src/engine/search.js'
+import { buildDependencyGraph } from '../src/engine/impact.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const LANGS = path.join(HERE, '..', 'src', 'engine', 'languages')
 
 function parseArgs(argv) {
-  const out = { index: '', repo: '', build: false, json: false, calls: false }
+  const out = { index: '', repo: '', build: false, json: false, calls: false, failUnder: null }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--index') out.index = argv[++i]
@@ -30,6 +31,7 @@ function parseArgs(argv) {
     else if (a === '--build') out.build = true
     else if (a === '--json') out.json = true
     else if (a === '--calls') out.calls = true
+    else if (a === '--fail-under') out.failUnder = Number(argv[++i])
   }
   return out
 }
@@ -65,7 +67,7 @@ async function main() {
     const desc = descriptorFor(f.path, ds)
     for (const spec of f.imports || []) {
       stats.imports++
-      const edge = resolveEdge(f.path, spec, desc, fileSet, { packages })
+      const edge = resolveEdge(f.path, spec, desc, fileSet, { packages, aliases: idx.tsconfigs })
       const internal = !isNonCodeSpec(spec) && (String(spec).startsWith('.') || Boolean(matchPackageSpec(spec, packages)))
       if (!internal) { stats.external++; continue }
       stats.internal++
@@ -75,31 +77,16 @@ async function main() {
       else stats.inferred++
     }
   }
-  // 调用边统计（唯一符号名解析；与 impact --calls 同规则）
+  // 调用边统计：与 impact 默认同规则（强连接 + 类型感知；弱调用跳过）
   if (args.calls) {
-    stats.calls = 0
-    stats.callEdges = 0
-    stats.callAmbiguous = 0
-    stats.callUnresolved = 0
-    const defs = new Map()
-    for (const f of files) {
-      for (const d of f.decls || []) {
-        if (!d || !d.name) continue
-        const list = defs.get(d.name)
-        if (list) list.add(f.path)
-        else defs.set(d.name, new Set([f.path]))
-      }
-    }
-    for (const f of files) {
-      for (const name of f.calls || []) {
-        stats.calls++
-        const targets = defs.get(name)
-        if (!targets || targets.size === 0) { stats.callUnresolved++; continue }
-        if (targets.size > 1) { stats.callAmbiguous++; continue }
-        if ([...targets][0] === f.path) continue
-        stats.callEdges++
-      }
-    }
+    const g = buildDependencyGraph(files, ds, packages, { includeCalls: true, callMode: 'strong', aliases: idx.tsconfigs, sameType: true })
+    stats.calls = g.stats.calls
+    stats.callEdges = g.stats.callEdges
+    stats.callTyped = g.stats.callTyped
+    stats.callAmbiguous = g.stats.callAmbiguous
+    stats.callUnresolved = g.stats.callUnresolved
+    stats.callWeakSkipped = g.stats.callWeakSkipped
+    stats.sameType = g.stats.sameType || 0
   }
   const resolved = stats.extracted + stats.inferred
   stats.resolved = resolved
@@ -112,7 +99,12 @@ async function main() {
     console.log('  import: ' + stats.imports + '｜内部候选 ' + stats.internal + '｜外部 ' + stats.external)
     console.log('  已解析 ' + resolved + '（EXTRACTED ' + stats.extracted + ' / INFERRED ' + stats.inferred + '）｜AMBIGUOUS ' + stats.ambiguous + '｜内部未解析 ' + stats.internalUnresolved)
     console.log('  内部边覆盖率: ' + stats.internalCoveragePct + '%（EXTRACTED 占比 ' + stats.extractedPct + '%）')
-    if (args.calls) console.log('  调用边: ' + stats.callEdges + '（调用名 ' + stats.calls + '｜AMBIGUOUS ' + stats.callAmbiguous + '｜未解析 ' + stats.callUnresolved + '）')
+    if (args.calls) console.log('  调用边: ' + (stats.callEdges + stats.callTyped) + '（类型感知 ' + stats.callTyped + '｜弱调用跳过 ' + stats.callWeakSkipped + '｜AMBIGUOUS ' + stats.callAmbiguous + '｜未解析 ' + stats.callUnresolved + '）')
+    if (args.calls) console.log('  跨仓同类型边: ' + stats.sameType)
+  }
+  if (args.failUnder !== null && stats.internalCoveragePct !== null && stats.internalCoveragePct < args.failUnder) {
+    console.error('[bench-graph] 覆盖率 ' + stats.internalCoveragePct + '% 低于阈值 ' + args.failUnder + '%')
+    process.exit(1)
   }
 }
 

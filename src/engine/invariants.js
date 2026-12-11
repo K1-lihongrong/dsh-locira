@@ -150,8 +150,8 @@ export function matchesModuleGlob(glob, module) {
  * import 说明符 → 索引内确实存在的文件路径（解析不到返回 null）。
  * 语言知识全部来自描述符（同 C5 守卫共用 importpath.js），本文件不含任何语言名。
  */
-export function resolveImport(fromPath, spec, fileSet, descriptors, packages = null) {
-  const edge = resolveEdge(fromPath, spec, descriptorFor(fromPath, descriptors), fileSet, { packages })
+export function resolveImport(fromPath, spec, fileSet, descriptors, packages = null, aliases = null) {
+  const edge = resolveEdge(fromPath, spec, descriptorFor(fromPath, descriptors), fileSet, { packages, aliases })
   return edge && edge.target ? edge.target : null
 }
 
@@ -159,7 +159,7 @@ export function resolveImport(fromPath, spec, fileSet, descriptors, packages = n
  * 求依赖类规则。files 来自 files.jsonl（需含 path/module/imports）。
  * 返回 { violations, stats }；确定性：按 ruleId/path 排序。
  */
-export function evaluateDependencyRules({ files, rules, descriptors = null, packages = null }) {
+export function evaluateDependencyRules({ files, rules, descriptors = null, packages = null, aliases = null }) {
   const fileSet = new Set(files.map((f) => f.path))
   const byPath = new Map(files.map((f) => [f.path, f]))
   const violations = []
@@ -175,7 +175,7 @@ export function evaluateDependencyRules({ files, rules, descriptors = null, pack
       if (!matchesAny(rule.from, [file.path, file.module])) continue
       const resolved = []
       for (const spec of file.imports) {
-        const edge = resolveEdge(file.path, spec, descriptorFor(file.path, descriptors), fileSet, { packages })
+        const edge = resolveEdge(file.path, spec, descriptorFor(file.path, descriptors), fileSet, { packages, aliases })
         const internal = !isNonCodeSpec(spec) && (String(spec).startsWith('.') || Boolean(matchPackageSpec(spec, packages)))
         if (!edge) {
           if (internal) stats.internalUnresolved++

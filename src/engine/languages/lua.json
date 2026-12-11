@@ -1,0 +1,58 @@
+{
+  "name": "lua",
+  "exts": [
+    "lua"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "none",
+  "comments": {
+    "line": [
+      "--"
+    ],
+    "block": [
+      [
+        "--[[",
+        "]]"
+      ]
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ],
+    "templates": []
+  },
+  "docMode": "comments",
+  "exportedDefault": true,
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^[ \\t]*local[ \\t]+function[ \\t]+([A-Za-z_][A-Za-z0-9_]*)",
+      "kind": "function",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*function[ \\t]+([A-Za-z_][A-Za-z0-9_.:]*)",
+      "kind": "function",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*local[ \\t]+([A-Za-z_][A-Za-z0-9_]*)[ \\t]*=",
+      "kind": "local",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*([A-Z][A-Za-z0-9_]*)[ \\t]*=",
+      "kind": "constant",
+      "name": "$1"
+    }
+  ],
+  "imports": [
+    {
+      "re": "require[ \\t]*\\(?[ \\t]*['\"]([^'\"]+)['\"]",
+      "name": "$1"
+    }
+  ]
+}

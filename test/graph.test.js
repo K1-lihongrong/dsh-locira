@@ -8,6 +8,12 @@ import { evaluateDependencyRules } from '../src/engine/invariants.js'
 import { buildDependencyGraph } from '../src/engine/impact.js'
 import { buildIndex } from '../src/engine/build.js'
 import { loadIndex } from '../src/engine/search.js'
+import { readGraph } from '../src/engine/graphcache.js'
+import { loadDescriptors } from '../src/engine/descriptors.js'
+import { parseWithDescriptor } from '../src/engine/parse.js'
+import { fileURLToPath } from 'node:url'
+
+const HERE_LANGS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'engine', 'languages')
 
 const PKG = {
   '@acme/pay': [{ dir: 'packages/pay', kind: 'npm', map: { '.': 'lib/index.js', './remote': './lib/types/remote.d.ts' } }],
@@ -54,18 +60,52 @@ test('规则求值：包名 import 也能判违规，并带置信度；歧义不
   assert.ok(res.stats.ambiguous >= 1)
 })
 
-test('调用边：唯一符号名连边（INFERRED），多定义算 AMBIGUOUS', () => {
+test('调用边默认强连接（调用方 import 目标）；弱调用与歧义都跳过', () => {
   const files = [
-    { path: 'src/a.ts', module: 'src', imports: [], decls: [{ name: 'alpha' }], calls: ['gamma'] },
+    { path: 'src/a.ts', module: 'src', imports: ['./b'], decls: [{ name: 'alpha' }], calls: ['gamma'] },
     { path: 'src/b.ts', module: 'src', imports: [], decls: [{ name: 'gamma' }], calls: [] },
+    { path: 'src/f.ts', module: 'src', imports: [], decls: [], calls: ['gamma'] },
     { path: 'src/c.ts', module: 'src', imports: [], decls: [{ name: 'dup' }], calls: [] },
     { path: 'src/d.ts', module: 'src', imports: [], decls: [{ name: 'dup' }], calls: [] },
     { path: 'src/e.ts', module: 'src', imports: [], decls: [], calls: ['dup'] },
   ]
+  const strong = buildDependencyGraph(files, null, null, { includeCalls: true })
+  assert.ok(strong.forward.get('src/a.ts').has('src/b.ts'), '强连接 call 边要在图里')
+  assert.equal(strong.stats.callEdges, 1)
+  assert.equal(strong.stats.callWeakSkipped, 1, 'f.ts 没 import b → 弱调用跳过')
+  assert.equal(strong.stats.callAmbiguous, 1, 'dup 有多定义 → 歧义')
+  const all = buildDependencyGraph(files, null, null, { includeCalls: true, callMode: 'all' })
+  assert.equal(all.stats.callWeakSkipped, 0)
+  assert.ok(all.forward.get('src/f.ts').has('src/b.ts'), '--calls-all 才包含弱调用')
+})
+
+test('类型感知调用：obj.method() 的类型唯一且方法存在才连边', () => {
+  const files = [
+    { path: 'src/a.ts', module: 'src', imports: ['./b'], decls: [], calls: [], tvars: { svc: 'Service' }, tcalls: [['svc', 'run']] },
+    { path: 'src/b.ts', module: 'src', imports: [], decls: [{ name: 'Service', kind: 'class' }, { name: 'run', kind: 'method' }], calls: [] },
+  ]
   const g = buildDependencyGraph(files, null, null, { includeCalls: true })
-  assert.ok(g.forward.get('src/a.ts').has('src/b.ts'), 'call 边要在图里')
-  assert.equal(g.stats.callEdges, 1)
-  assert.equal(g.stats.callAmbiguous, 1, 'dup 有多定义 → 歧义')
+  assert.equal(g.stats.callTyped, 1)
+  assert.ok(g.forward.get('src/a.ts').has('src/b.ts'))
+})
+
+test('tsconfig paths 别名：@/* → src/*', () => {
+  const files = new Set(['src/x.ts'])
+  const aliases = [{ dir: '', baseUrl: '.', paths: [{ pattern: '@/*', targets: ['src/*'] }] }]
+  const e = resolveEdge('src/a.ts', '@/x', null, files, { aliases })
+  assert.equal(e.target, 'src/x.ts')
+  assert.equal(e.via, 'alias')
+})
+
+test('跨仓同类型：同名包的同名同 kind 类型互连（same_type_as）', () => {
+  const packages = { '@dup/pkg': [{ dir: 'repos/a', kind: 'npm' }, { dir: 'repos/b', kind: 'npm' }] }
+  const files = [
+    { path: 'repos/a/t.ts', module: 'a', imports: [], decls: [{ name: 'Event', kind: 'class' }] },
+    { path: 'repos/b/t.ts', module: 'b', imports: [], decls: [{ name: 'Event', kind: 'class' }] },
+  ]
+  const g = buildDependencyGraph(files, null, packages, { sameType: true })
+  assert.equal(g.stats.sameType, 1)
+  assert.ok(g.forward.get('repos/a/t.ts').has('repos/b/t.ts'))
 })
 
 test('构建产出调用名，且不把本文件声明名当调用', async () => {
@@ -82,4 +122,38 @@ test('构建产出调用名，且不把本文件声明名当调用', async () =>
   const g = buildDependencyGraph(idx.files, null, idx.packages, { includeCalls: true })
   assert.ok(g.stats.callEdges >= 1)
   fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('graph.json 缓存：digest 匹配时命中，索引重建后失效', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'locira-gcache-'))
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'src', 'a.ts'), "export function a() { return 1 }\n")
+  await buildIndex({ repoRoot: root, outDir: path.join(root, '.locira'), writeSkill: false, quiet: true })
+  const idx = await loadIndex(path.join(root, '.locira'))
+  const meta = JSON.parse(fs.readFileSync(path.join(root, '.locira', 'meta.json'), 'utf8'))
+  assert.ok(meta.graph && meta.graph.edges >= 0)
+  const cached = await readGraph(path.join(root, '.locira'), meta.graph.filesDigest)
+  assert.ok(cached && cached.cached, 'digest 匹配应命中缓存')
+  assert.ok(fs.existsSync(path.join(root, '.locira', 'graph.json')))
+  const stale = await readGraph(path.join(root, '.locira'), 'deadbeef')
+  assert.equal(stale, null, 'digest 不匹配应失效')
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+test('新增语言描述符：Lua / Bash / PowerShell 能抽声明与 import', async () => {
+  const ds = await loadDescriptors(path.join(HERE_LANGS))
+  const cases = [
+    ['lua', 'local function helper() return 1 end\nfunction M.run() return require("util") end\n', ['helper', 'M.run'], ['util']],
+    ['sh', 'source ./lib.sh\nrun_task() { echo hi; }\n', ['run_task'], ['./lib.sh']],
+    ['ps1', 'function Get-Thing { param() }\n. ./common.ps1\n', ['Get-Thing'], ['./common.ps1']],
+  ]
+  for (const [ext, text, names, imports] of cases) {
+    const desc = ds.byExt.get(ext)
+    assert.ok(desc, '缺少描述符：' + ext)
+    const entry = { path: 'x.' + ext, bytes: text.length, lines: 0, doc: null, decls: [], exports: [], imports: [], testTitles: [], isTest: false, isDoc: false }
+    parseWithDescriptor(entry, text, desc, { docMax: 300, declCap: 200, declCapMode: 'adaptive', importCap: 16, titleCap: 30, headingCap: 48 }, { resolve: () => null })
+    const got = entry.decls.map((d) => d.name)
+    for (const n of names) assert.ok(got.includes(n), ext + ' 缺少声明 ' + n + '（实际 ' + got.join(',') + '）')
+    for (const im of imports) assert.ok(entry.imports.includes(im), ext + ' 缺少 import ' + im)
+  }
 })

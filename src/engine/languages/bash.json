@@ -1,0 +1,43 @@
+{
+  "name": "bash",
+  "exts": [
+    "sh",
+    "bash",
+    "zsh"
+  ],
+  "tier": "a",
+  "scan": true,
+  "blocks": "none",
+  "comments": {
+    "line": [
+      "#"
+    ]
+  },
+  "strings": {
+    "quotes": [
+      "\"",
+      "'"
+    ]
+  },
+  "docMode": "comments",
+  "exportedDefault": true,
+  "nameMax": 120,
+  "decl": [
+    {
+      "re": "^[ \\t]*function[ \\t]+([A-Za-z_][A-Za-z0-9_-]*)",
+      "kind": "function",
+      "name": "$1"
+    },
+    {
+      "re": "^[ \\t]*([A-Za-z_][A-Za-z0-9_-]*)[ \\t]*\\([ \\t]*\\)",
+      "kind": "function",
+      "name": "$1"
+    }
+  ],
+  "imports": [
+    {
+      "re": "^[ \\t]*(?:source|\\.)[ \\t]+([^\\s;]+)",
+      "name": "$1"
+    }
+  ]
+}
