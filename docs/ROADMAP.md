@@ -17,3 +17,7 @@
 | M3 交接 + CI | 🟡 | `progress.md`（实测 328 token）+ `locira ci` 门禁完成；PR 评论生成器 + `--post` 投递（gh CLI）已实测。**剩余**：DSH forge 层接线、真实任务中断续跑试点 |
 
 0.31.0–0.34.1 的增量（不在上表里程碑内）：C5 与 `check`/`impact` 的依赖解析统一到 `src/engine/importpath.js`；真实 provider 缓存 A/B（96.62%→96.78%）；npm 发布 0.34.1（Trusted Publishing + provenance）。逐步见 `CHANGELOG.md`，边界见 `docs/BOUNDARIES.md`。
+
+## 下一步开发计划（v0.42.0，已确认、未开始）
+
+**会话启动 / 上下文压缩后主动调用 Locira**（激活率）：默认 soft 注入启动卡与压缩后卡片，hard 模式 opt-in（仅拦 edit/write）；压缩检测先探针、再按 A/B/C 三档回退；配套 `usage-audit.mjs` 度量 M1–M5。完整计划、已确认决策与验收标准见 [`docs/PLAN-ACTIVATION.md`](PLAN-ACTIVATION.md)。
